@@ -20012,10 +20012,11 @@ await (async function () {
 
 
 
+
 /* RUN361_CLOSEUP_B_BEGIN: close-up pass 1, part B (see part A at the top of the module for the shader side and the switches).
    (1) BAKE of the light volume, once, after the city has loaded and its geometry count has been still for 24 frames. Every glowing triangle of a part that does not move (emissive standard
        materials, unlit picture materials; not see-through or additive ones, not vehicles, people or other movers) drops its light (colour x area) into the cell in front of it. The colour of a
-       sign picture is read from the picture at the triangle's own UVs. The volume is then blurred twice (a tight core of about 0.7 m and a tail of about 1.9 m), scaled to its own 99.2nd percentile and stored. It runs in slices of about 6 ms a frame (a blur step can take longer once).
+       sign picture is read from the picture at the triangle's own UVs. The volume is then blurred twice (a tight core of about 0.7 m and a tail of about 1.9 m), scaled to its own 99.2nd percentile and stored. It runs in slices of about 6 ms a frame; the light volume is sent to the graphics card once, at the end.
    (2) CONTACT SHADOWS, desktop tier only: ambient shadowing from the scene's own depth (no second draw of the city), at half size, blurred once, and multiplied into the picture inside the
        page's one output draw (the Post345 shader). It fades in between 1.7x and 2.8x zoom and is off below (Overview and District), where the depth copy is off too: the wide views pay nothing.
    (3) EDGE PASS, desktop tier only, from 1.75x zoom, and only where the page draws at less than 1.5 device pixels per CSS pixel: the finished picture goes through SMAA before it reaches the canvas.
@@ -20046,19 +20047,21 @@ await (async function () {
       }
       return null;
     };
-    // the glowing parts that are drawn now, and a signature of all still ones in the scene, shown or not (their ids): the frame driver bakes again when a later scan gives another signature
-    const scan = () => { const list = []; let sig = 7;
+    // the glowing parts that are drawn now. The frame driver bakes again only when the number of meshes in the scene has changed since the bake (parts that arrive late);
+    // it does not look at the glow state, because the page's traffic lights switch their glow on and off
+    const scan = () => { const list = [];
       scene.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
         const mats = Array.isArray(o.material) ? o.material : [o.material]; let any = false; for (const m of mats) if (radiance(m)) { any = true; break; } if (!any) return;
         let mover = '', shown = true; for (let p = o; p; p = p.parent) { if (!p.visible) shown = false; if (!mover && p.name && MOVER.test(p.name)) mover = p.name; }
         if (!mover && o.isSkinnedMesh) mover = 'skinned'; if (!mover && o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.usage === T.DynamicDrawUsage) mover = 'dynamic instances'; if (!mover && o.isBatchedMesh) mover = 'batched';
-        if (!mover) sig = (sig * 31 + o.id) | 0; if (shown) list.push({ o, mats, mover }); });
-      return { list, sig }; };
-    let bakedSig = 0;
+        if (shown) list.push({ o, mats, mover }); });
+      return { list }; };
+    const countMeshes = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return n; };
+    let bakedMeshes = 0;
     function* bakeGen() {
       const t00 = performance.now(), V = C.vol, NX = V.n[0], NY = V.n[1], NZ = V.n[2], x0 = V.min[0], y0 = V.min[1], z0 = V.min[2], kx = NX / V.size[0], ky = NY / V.size[1], kz = NZ / V.size[2];
       const NV = NX * NY * NZ, E = new Float32Array(NV * 3), st = { emitters: 0, tris: 0, skippedMovers: 0, skippedBig: 0, texRead: 0, samples: 0 };
-      const census = [], S = scan(); st.glowing = S.list.length; bakedSig = S.sig;
+      const census = [], S = scan(); st.glowing = S.list.length; bakedMeshes = countMeshes();
       // picture colours: every picture of a glowing part is drawn into one target, 64 px each, and all are read back in one go (works for canvases, pictures and compressed textures alike)
       const texCell = new Map(), texs = [], CELL = 64;
       for (const it of S.list) { if (it.mover) continue; it.rads = it.mats.map(radiance); for (const R of it.rads) if (R && R.map) { const key = R.map.source ? R.map.source.uuid : R.map.uuid; if (!texCell.has(key)) { texCell.set(key, texs.length); texs.push(R.map); } } }
@@ -20136,26 +20139,30 @@ await (async function () {
       const blurY = function* (buf, r, passes) { for (let p = 0; p < passes; p++) { for (let c = 0; c < 3; c++) { box(buf, tmp, NY, NX, linesY, r, c); yield; } buf.set(tmp); yield; } };
       const BP = C.bp;
       yield* blurXZ(E, Math.max(1, Math.round(BP.rCore * sc)), 3);                // tight core: about 0.7 m
-      { const s = NX * 3; for (let c = 0; c < 3; c++) for (const base of linesY) { const b3 = base * 3 + c; let prev = 0; for (let i = 0; i < NY; i++) { const cur = E[b3 + i * s], nxt = i + 1 < NY ? E[b3 + (i + 1) * s] : 0; tmp[b3 + i * s] = .25 * prev + .5 * cur + .25 * nxt; prev = cur; } } E.set(tmp); }
+      { const s = NX * 3; for (let c = 0; c < 3; c++) { for (const base of linesY) { const b3 = base * 3 + c; let prev = 0; for (let i = 0; i < NY; i++) { const cur = E[b3 + i * s], nxt = i + 1 < NY ? E[b3 + (i + 1) * s] : 0; tmp[b3 + i * s] = .25 * prev + .5 * cur + .25 * nxt; prev = cur; } } yield; } E.set(tmp); }
       yield;
       const W = new Float32Array(E);
       yield* blurXZ(W, Math.max(1, Math.round(BP.rTail * sc)), 3);                // wide tail: about 1.9 m
       yield* blurY(W, 1, 2);
       // mix core and tail, lift the colour, find the scale, then store v = L / (L + ref) as a square root (soft at the bright end, fine steps at the dark end)
-      const mixT = BP.tailMix, sat = BP.sat;
-      for (let i = 0; i < NV; i++) { const q = i * 3; let r = E[q] + mixT * W[q], g = E[q + 1] + mixT * W[q + 1], b = E[q + 2] + mixT * W[q + 2]; const l = .2126 * r + .7152 * g + .0722 * b;
-        E[q] = Math.max(0, l + (r - l) * sat); E[q + 1] = Math.max(0, l + (g - l) * sat); E[q + 2] = Math.max(0, l + (b - l) * sat); }
-      yield;
+      const mixT = BP.tailMix, sat = BP.sat, CH = 100000;   // the loops below run in slices of 100,000 cells
+      for (let i0 = 0; i0 < NV; i0 += CH) { const i1 = Math.min(NV, i0 + CH);
+        for (let i = i0; i < i1; i++) { const q = i * 3; let r = E[q] + mixT * W[q], g = E[q + 1] + mixT * W[q + 1], b = E[q + 2] + mixT * W[q + 2]; const l = .2126 * r + .7152 * g + .0722 * b;
+          E[q] = Math.max(0, l + (r - l) * sat); E[q + 1] = Math.max(0, l + (g - l) * sat); E[q + 2] = Math.max(0, l + (b - l) * sat); }
+        yield; }
       let ref = BP.ref * (160 / NX) * (160 / NX);   // a pinned scale is given for the desktop cell size
       { const H = new Uint32Array(400); let cnt = 0;
-        for (let i = 0; i < NV; i++) { const q = i * 3, m = Math.max(E[q], E[q + 1], E[q + 2]); if (m > 1e-5) { H[Math.min(399, Math.max(0, Math.floor((Math.log10(m) + 6) * 50)))]++; cnt++; } }
+        for (let i0 = 0; i0 < NV; i0 += CH) { const i1 = Math.min(NV, i0 + CH);
+          for (let i = i0; i < i1; i++) { const q = i * 3, m = Math.max(E[q], E[q + 1], E[q + 2]); if (m > 1e-5) { H[Math.min(399, Math.max(0, Math.floor((Math.log10(m) + 6) * 50)))]++; cnt++; } }
+          yield; }
         let acc = 0, bin = 399; const want = cnt * BP.pct; for (let i = 0; i < 400; i++) { acc += H[i]; if (acc >= want) { bin = i; break; } }
         st.pctRef = +Math.pow(10, bin / 50 - 6).toPrecision(4); st.litCells = cnt; if (!(ref > 0)) ref = st.pctRef || 1; }
-      yield;
       const out = V.data;
-      for (let z = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = x + y * NX + z * NX * NY, q = i * 3, o4 = i * 4;
-        const edge = (x === 0 || y === 0 || z === 0 || x === NX - 1 || y === NY - 1 || z === NZ - 1) ? 0 : 255;
-        out[o4] = Math.round(edge * Math.sqrt(E[q] / (E[q] + ref))); out[o4 + 1] = Math.round(edge * Math.sqrt(E[q + 1] / (E[q + 1] + ref))); out[o4 + 2] = Math.round(edge * Math.sqrt(E[q + 2] / (E[q + 2] + ref))); out[o4 + 3] = 255; }
+      for (let z = 0; z < NZ; z++) { for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = x + y * NX + z * NX * NY, q = i * 3, o4 = i * 4;
+          const edge = (x === 0 || y === 0 || z === 0 || x === NX - 1 || y === NY - 1 || z === NZ - 1) ? 0 : 255;
+          out[o4] = Math.round(edge * Math.sqrt(E[q] / (E[q] + ref))); out[o4 + 1] = Math.round(edge * Math.sqrt(E[q + 1] / (E[q + 1] + ref))); out[o4 + 2] = Math.round(edge * Math.sqrt(E[q + 2] / (E[q + 2] + ref))); out[o4 + 3] = 255; }
+        if (z % 12 === 11) yield; }
+      yield;
       C.volTex.needsUpdate = true;
       st.ref = ref; st.ms = +(performance.now() - t00).toFixed(1);
       census.sort((a, b) => b[3] - a[3]); D.bake = st; D.emitters = census.slice(0, 80); D.movers = census.filter(c => c[1] === 'mover').slice(0, 90); D.baked = (D.baked || 0) + 1;
@@ -20222,7 +20229,7 @@ await (async function () {
       if (C.pools && window.__CORNER_BLOCK_READY__) {
         const n = renderer.info.memory.geometries; if (n === geoN) stable++; else { geoN = n; stable = 0; }
         if (!gen && bakes === 0 && stable >= 24) { gen = bakeGen(); bakes++; }                                  // the first bake: the city has loaded and has been still for 24 frames
-        else if (!gen && D.baked && bakes < 3 && (++tick % 120) === 0 && Date.now() - tBaked < 60000 && scan().sig !== bakedSig) { gen = bakeGen(); bakes++; }   // parts that arrive late: at most two more bakes, in the first minute
+        else if (!gen && D.baked && bakes < 3 && (++tick % 120) === 0 && Date.now() - tBaked < 60000 && Math.abs(countMeshes() - bakedMeshes) >= 8) { gen = bakeGen(); bakes++; }   // parts that arrive late: at most two more bakes, in the first minute
         if (gen) { const t0 = performance.now(); let r; do { r = gen.next(); } while (!r.done && performance.now() - t0 < 6); if (r.done) { gen = null; if (!tBaked) tBaked = Date.now(); } }
         if (D.baked && fade < 1) fade = Math.min(1, fade + 1 / 36);
       }
