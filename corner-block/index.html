@@ -20279,13 +20279,15 @@ await (async function () {
    Why: the blind reviewer of gate round 1 named optics as the largest gap to the "physical miniature" target: that picture reads as a camera looking at a model (shallow depth of field
    on the hero shop front, a lens, faint grain), the page reads as a game view.
    What ?lens=1 adds, desktop tier only, fading in between 3x and 4.5x zoom (below 3x nothing runs and nothing is drawn differently; the Overview and District are untouched):
-   (1) DEPTH OF FIELD, between the scene draw and the bloom. Each pixel gets a blur radius from its distance to the focus plane (the plane through the thing at the centre of the
-       picture, or L.focus). ROUND 2 (after the blind round on ?lens=1, which held on focus seams, a doubled billboard and a ghosted plinth title):
-       (a) the radius is smooth across the picture by construction. A quarter-size map of the raw radius (and of its square) is blurred wide; the radius of a pixel is made from
-           those two smooth maps alone. A sharp object stays sharp to its edge, the blur of the background rises from zero over about 50 pixels beside it (no seam), two blurred
-           objects at different depths blend into each other, and a thin sharp thing inside a blurred area (a pole, a wire) takes the blur of that area (no cut-out);
-       (b) with a smooth radius the blur itself is a plain disc of 48 taps scaled to the pixel's own radius, then a small fill pass: no ghost copies at small radii;
-       (c) what is nearer than the focus plane blurs at most L.nearPx (small), so the plinth title and the kerb stay readable; the far side carries the look.
+   (1) DEPTH OF FIELD, between the scene draw and the bloom. LENS V2 (15 Nov 2026, after two blind rounds that both named one gap: the blur followed a mask or the place on the
+       screen, not distance). The blur radius of a pixel now comes from one thing only: how far that pixel lies in front of or behind the focus plane (the plane through the thing at
+       the centre of the picture, or L.focus). Everything at the subject's depth is equally sharp, wherever it stands in the picture.
+       (a) The curve is a real lens's: radius = aperture x distance / (focus distance + distance) behind the plane, and aperture x distance / (focus distance - distance) in front of
+           it, times distance / (distance + L.zone). That last factor is the depth of field: close to the plane the blur starts flat, so the whole subject is sharp. The curve has no
+           knee: a thing a little behind the subject is a little soft, the far background is strongly soft.
+       (b) The blur is a scatter-as-gather over 160 taps on a spiral. A tap counts where its own blur disc reaches the pixel. What lies behind a sharp thing does not bleed over it; a
+           blurred thing in front spreads over what is behind it. So a sharp object in front of a blurred background keeps a clean edge, as in a photograph.
+       (c) What is nearer than the focus plane blurs at most L.nearPx, so a rail in front is soft and lettering there stays readable.
        It works on the unclipped light values, so lamps out of focus open into discs. The bloom and the output draw then read the blurred picture.
        The contact shadows of pass 1 are multiplied in before the blur, so they blur with the picture.
    (2) VIGNETTE and GRAIN, inside the page's one output draw (two lines at its end): corners a little darker, a faint grain that moves 24 times a second.
@@ -20296,13 +20298,12 @@ await (async function () {
 (function () {
   const L = window.__LENS362__ = { on: false, mode: 0, need: false, active: false, error: null, k: 0,
     z0: 3.0, z1: 4.5,      // fades in between these zoom levels
-    ap: .011,              // blur radius for each metre out of focus behind the focus plane, as a share of that metre's size on screen
-    nearK: .6,             // the same in front of the focus plane, as a share of ap
-    band: 2.5,             // metres on either side of the focus plane that stay sharp
+    ap: .55,               // aperture: the blur radius, in metres on the focus plane, that a thing infinitely far behind it would get
+    F: 26,                 // focus distance of the lens in metres (not the page camera's distance): far behind the sharp zone the blur reaches half of ap at this distance
+    zone: 6,               // the sharp zone: within about half of this many metres of the focus plane the blur stays under 1.5 pixels at 8x, so a subject 20 m tall is sharp from base to roof
     auto: true,            // focus on what stands at the centre of the picture (the second-nearest of five depth readings there, so one thin post cannot take the focus); false = the plane through the point the camera orbits
-    maxPx: 12,             // largest blur radius behind the focus plane, in pixels of a 1080-line picture
-    nearPx: 3.5,           // largest blur radius in front of it (text on the plinth and the kerb stays readable)
-    smooth: 36,            // how far the blur radius is smoothed across the picture (Gaussian sigma, pixels of a 1080-line picture)
+    maxPx: 14,             // largest blur radius behind the focus plane, in pixels of a 1080-line picture
+    nearPx: 4.5,           // largest blur radius in front of it
     debug: 0,              // 1 = draw the blur radius in place of the picture (checks)
     vig: .26, grain: .035, // corner darkening; grain, as a share of full brightness
     fov: 16,               // ?lens=2: angle of the lens in degrees
@@ -20334,74 +20335,59 @@ await (async function () {
     const rts = [composer.renderTarget1, composer.renderTarget2];
     for (const rt of rts) { if (rt.depthTexture) continue; const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }
     const mkRT = () => new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, depthBuffer: false });
-    const cocRT = mkRT(), cocRT2 = mkRT(), dofA = mkRT(), dofRT = mkRT();
+    const dofA = mkRT(), dofRT = mkRT();
     const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    const U = { tDiffuse: { value: null }, tDepth: { value: null }, tCoc: { value: null }, tA: { value: null }, tCuAO: { value: null }, uCuAO: { value: 0 }, uPx: { value: new T.Vector2(1, 1) }, uDir: { value: new T.Vector2(1, 0) },
+    const U = { tDiffuse: { value: null }, tDepth: { value: null }, tA: { value: null }, tCuAO: { value: null }, uCuAO: { value: 0 }, uPx: { value: new T.Vector2(1, 1) },
       uCam: { value: new T.Vector4(.1, 600, 0, 230) },      // near, far, 1 under the lens of ?lens=2, focus distance when auto is off
-      uDof: { value: new T.Vector4(0, 2.5, 12, 3.5) },      // pixels of blur a metre (far side), sharp band in metres, largest far radius, largest near radius (pixels)
-      uDof2: { value: new T.Vector4(.6, 1, 0, 0) } };       // near share of the slope, auto focus on or off, debug, unused
-    /* shared: metres from the camera plane, the focus distance, and the raw blur radius in pixels */
-    const COMMON = `uniform sampler2D tDepth; uniform vec4 uCam; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
-float zv(vec2 uv) { float d = texture2D(tDepth, uv).x; return uCam.z > 0.5 ? (uCam.x * uCam.y) / (uCam.y - d * (uCam.y - uCam.x)) : uCam.x + d * (uCam.y - uCam.x); }
+      uDof: { value: new T.Vector4(0, 26, 14, 4.5) },       // aperture in pixels, focus distance of the lens in metres, largest far radius, largest near radius (pixels)
+      uDof2: { value: new T.Vector4(6, 1, 0, 0) } };        // depth of the sharp zone in metres, auto focus on or off, debug, unused
+    const mk = (name, fragmentShader) => new T.ShaderMaterial({ name, depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: U, vertexShader: VS, fragmentShader });
+    /* A: the gather. coc() is the whole lens: the blur radius in pixels from a depth, nothing else. */
+    const gatherM = mk('lens362-dof', `uniform sampler2D tDepth; uniform sampler2D tDiffuse; uniform sampler2D tCuAO; uniform float uCuAO; uniform vec2 uPx; uniform vec4 uCam; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
+float zv(vec2 uv) { float d = texture2D(tDepth, uv).x; return uCam.z > 0.5 ? (uCam.x * uCam.y) / (uCam.y - d * (uCam.y - uCam.x)) : uCam.x + d * (uCam.y - uCam.x); }   // metres from the camera plane
 float zFocus() { if (uDof2.y < 0.5) return uCam.w; float a1 = 1e9, a2 = 1e9;
 	for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : (i == 1 ? vec2(-0.03, 0.0) : (i == 2 ? vec2(0.03, 0.0) : (i == 3 ? vec2(0.0, -0.05) : vec2(0.0, 0.05)))); float z = zv(vec2(0.5) + o); if (z < a1) { a2 = a1; a1 = z; } else if (z < a2) a2 = z; }
 	return a2; }
-float cocRaw(float z, float zF) { float d = z - zF; return d > 0.0 ? min(uDof.z, max(0.0, d - uDof.y) * uDof.x) : min(uDof.w, max(0.0, - d - uDof.y) * uDof.x * uDof2.x); }
-`;
-    const mk = (name, fragmentShader) => new T.ShaderMaterial({ name, depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: U, vertexShader: VS, fragmentShader });
-    /* A: the raw radius (as a share of the largest) and its square, at quarter size */
-    const cocM = mk('lens362-coc', COMMON + `uniform vec2 uPx;
-void main() { float zF = zFocus(), c = 0.0;
-	for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0); c += cocRaw(zv(vUv + o * uPx), zF); }
-	c = c * 0.25 / uDof.z; gl_FragColor = vec4(c, c * c, 0.0, 1.0); }`);
-    /* B: wide Gaussian of that map, one direction a pass */
-    const blurM = mk('lens362-cocblur', `uniform sampler2D tCoc; uniform vec2 uDir; varying vec2 vUv;
-void main() { vec2 s = vec2(0.0); float w = 0.0;
-	for (int i = -8; i <= 8; i++) { float x = float(i) * 0.25, k = exp(-2.0 * x * x); s += texture2D(tCoc, vUv + uDir * float(i)).rg * k; w += k; }
-	gl_FragColor = vec4(s / w, 0.0, 1.0); }`);
-    /* C: the smooth radius of a pixel, then a disc of 48 taps of that radius. S = mean raw radius round the pixel, Q = mean of its square: B = Q / S is the blur level of what is out of focus
-       there, w = S * S / Q the share of the surroundings that is out of focus (1 = all of it, 0.5 = a straight edge of a sharp object, about 0.9 = a thin sharp thing). */
-    const gatherM = mk('lens362-dof', COMMON + `uniform sampler2D tDiffuse; uniform sampler2D tCoc; uniform sampler2D tCuAO; uniform float uCuAO; uniform vec2 uPx;
+float coc(float z, float zF) { float d = z - zF, e = abs(d), k = uDof.x * e * e / (e + uDof2.x); return d > 0.0 ? min(uDof.z, k / (uDof.y + e)) : min(uDof.w, k / max(uDof.y - e, uDof.y * 0.25)); }
 vec3 tap(vec2 uv) { vec3 c = texture2D(tDiffuse, uv).rgb; if (uCuAO > 0.0) { float a = texture2D(tCuAO, uv).r; a = mix(a, 1.0, smoothstep(0.3, 1.0, max(c.r, max(c.g, c.b)))); c *= mix(1.0, a, uCuAO); } return c; }
 void main() {
-	vec2 sq = texture2D(tCoc, vUv).rg;
-	float w = sq.r < 0.004 ? 1.0 : clamp(sq.r * sq.r / max(sq.g, 1e-6), 0.0, 1.0), B = sq.r < 0.004 ? 0.0 : min(1.0, sq.g / sq.r);
-	float c = B * smoothstep(0.5, 0.9, w) * uDof.z;      // made of the two smooth maps only, so it has no step at any object edge: zero inside a sharp object and at its edge, rising to the level of the surroundings over about 1.3 sigma; a thin sharp thing takes the blur of its surroundings
+	float zF = zFocus(), zc = zv(vUv), cc = coc(zc, zF), R = max(uDof.z, uDof.w), tot = 1.0, r = 0.75, grow = (R * R - 0.5625) / 160.0, ce = cc;
 	vec3 col = tap(vUv);
-	if (c > 0.5) { float tot = 1.0;
-		for (int i = 0; i < 48; i++) { float r = c * sqrt((float(i) + 0.5) / 48.0), a = float(i) * 2.39996323; col += tap(vUv + vec2(cos(a), sin(a)) * uPx * r); tot += 1.0; }
-		col /= tot; }
-	gl_FragColor = vec4(col, c / uDof.z); }`);
-    /* D: fill pass. 48 taps leave gaps in a large disc; eight more taps on a small ring close them. */
+	if (R > 0.75) for (int i = 0; i < 160; i++) {
+		float a = float(i) * 2.39996323; vec2 uv = vUv + vec2(cos(a), sin(a)) * uPx * r;
+		float zs = zv(uv), cs = coc(zs, zF);
+		if (zs > zc) cs = min(cs, cc * 2.0);                // what lies behind this pixel cannot blur over it more than the pixel is blurred itself
+		float m = smoothstep(r - 0.5, r + 0.5, cs);          // the tap counts where its own disc reaches this pixel
+		col += mix(col / tot, tap(uv), m); tot += 1.0; ce = max(ce, m * r);
+		r = sqrt(r * r + grow);
+	}
+	gl_FragColor = vec4(col / tot, ce / max(R, 1.0)); }`);
+    /* B: fill pass. 160 taps leave small gaps in the largest discs; eight taps on a ring of about one pixel close them. Alpha carries the blur that reached the pixel. */
     const fillM = mk('lens362-fill', `uniform sampler2D tA; uniform sampler2D tDiffuse; uniform vec2 uPx; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
-void main() { vec4 a = texture2D(tA, vUv); float c = a.a * uDof.z; vec3 col = a.rgb;
-	if (c > 0.5) { float r = max(0.6, 0.2 * c); for (int i = 0; i < 8; i++) { float t = (float(i) + 0.5) * 0.78539816; col += texture2D(tA, vUv + vec2(cos(t), sin(t)) * uPx * r).rgb; } col /= 9.0; }
+void main() { vec4 a = texture2D(tA, vUv); float c = a.a * max(uDof.z, uDof.w); vec3 col = a.rgb;
+	if (c > 1.5) { float r = clamp(0.11 * c, 0.5, 1.5); for (int i = 0; i < 8; i++) { float t = (float(i) + 0.5) * 0.78539816; col += texture2D(tA, vUv + vec2(cos(t), sin(t)) * uPx * r).rgb; } col /= 9.0; }
 	if (uDof2.z > 0.5) col = vec3(a.a) * 0.6;
 	gl_FragColor = vec4(col, texture2D(tDiffuse, vUv).a); }`);
-    const qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2), cocM); quad.frustumCulled = false; qs.add(quad);
+    const qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2), gatherM); quad.frustumCulled = false; qs.add(quad);
     const fp = new T.Vector3(), vd = new T.Vector3();
     const draw = (r, m, rt) => { quad.material = m; r.setRenderTarget(rt); r.render(qs, qc); };
     const pass = { isPass: true, enabled: false, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {},
       render(r, writeBuffer, readBuffer) {
         L.active = false; const dt = readBuffer.depthTexture;
         if (!(L.k > 0) || !dt || !P345.on || readBuffer.resolveDepthBuffer !== true) return;
-        const w = readBuffer.width, h = readBuffer.height, qw = Math.max(2, w >> 2), qh = Math.max(2, h >> 2);
-        if (dofRT.width !== w || dofRT.height !== h) { dofRT.setSize(w, h); dofA.setSize(w, h); cocRT.setSize(qw, qh); cocRT2.setSize(qw, qh); }
+        const w = readBuffer.width, h = readBuffer.height;
+        if (dofRT.width !== w || dofRT.height !== h) { dofRT.setSize(w, h); dofA.setSize(w, h); }
         const hh = (camera.top - camera.bottom) / 2 / camera.zoom, pxm = h / (2 * hh), sc = h / 1080, maxR = Math.max(2, L.maxPx * sc);
         if (L.focus) fp.fromArray(L.focus); else fp.copy(controls.target);
         camera.getWorldDirection(vd); const zf = fp.sub(camera.position).dot(vd);
-        U.tDiffuse.value = readBuffer.texture; U.tDepth.value = dt;
+        U.tDiffuse.value = readBuffer.texture; U.tDepth.value = dt; U.uPx.value.set(1 / w, 1 / h);
         U.uCam.value.set(camera.near, camera.far, L.perspNow ? 1 : 0, zf);
-        U.uDof.value.set(L.ap * pxm * L.k, L.band, maxR, Math.min(maxR, Math.max(.5, L.nearPx * sc)));
-        U.uDof2.value.set(L.nearK, (L.auto && !L.focus) ? 1 : 0, L.debug ? 1 : 0, 0);
+        U.uDof.value.set(L.ap * pxm * L.k, Math.max(1, L.F), maxR, Math.min(maxR, Math.max(.5, L.nearPx * sc)));
+        U.uDof2.value.set(Math.max(.01, L.zone), (L.auto && !L.focus) ? 1 : 0, L.debug ? 1 : 0, 0);
         const ao = fm.uniforms.uCuAO ? fm.uniforms.uCuAO.value : 0;                                              // contact shadows of pass 1: multiplied in here, before the blur, in place of the output draw
         if (ao > 0 && ao <= 1) { U.tCuAO.value = fm.uniforms.tCuAO.value; U.uCuAO.value = ao; fm.uniforms.uCuAO.value = 0; } else U.uCuAO.value = 0;
-        const prev = r.getRenderTarget(), st = Math.max(.25, L.smooth * sc / 4 / 4 * .7071);                     // step between the 17 taps, in quarter-size pixels: 4 steps = one sigma of one round; two rounds give L.smooth
-        U.uPx.value.set(1 / w, 1 / h); draw(r, cocM, cocRT);
-        for (let it = 0; it < 2; it++) {                                                                         // two rounds: one round with wide steps left faint stripes in the map
-          U.tCoc.value = cocRT.texture; U.uDir.value.set(st / qw, 0); draw(r, blurM, cocRT2);
-          U.tCoc.value = cocRT2.texture; U.uDir.value.set(0, st / qh); draw(r, blurM, cocRT); }
-        U.tCoc.value = cocRT.texture; draw(r, gatherM, dofA);
+        const prev = r.getRenderTarget();
+        draw(r, gatherM, dofA);
         U.tA.value = dofA.texture; draw(r, fillM, dofRT);
         r.setRenderTarget(prev);
         L.active = true; L.diag = { zf: +zf.toFixed(2), pxPerMetre: +pxm.toFixed(1), maxR: +maxR.toFixed(1), persp: !!L.perspNow };
