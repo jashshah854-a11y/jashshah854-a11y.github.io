@@ -18851,7 +18851,13 @@ async function run323aSky() {
   }
   scene.add(root); hide(root); res.draws = 4;
   // ---- path: smooth closed stadium loop in the screen frame (u = screen right, q = toward the camera), nose follows the tangent; scratch objects only
-  const A = 10, RR = 12, Q0 = 44, HALT = 90, V = 3.0, S0 = 7, SL = 2 * A,   /* RUN355T: was A 72, RR 22, Q0 5, V 3.4, S0 46.3 (partly cut or out of frame 35-48 percent of the lap); now fully inside every default view */ AL = Math.PI * RR, TOT = 2 * SL + 2 * AL, R2 = Math.SQRT1_2;
+  /* RUN364C_CALM (owner 2026-11-15, "cut him for the calmer view"; target = still C2). The airship no longer crosses the block: it flies a small closed loop OUTSIDE the plinth
+     (centre x 83, z -11 on a landscape screen: 35 to 60 m past the east edge, the open sky right of the towers in the Overview), at 45% size with night haze, so the koi is the one
+     hero above the roofs. U0 = offset of the loop centre along screen-right; Q0 = toward the camera. On a portrait screen (a phone) the right-hand sky is outside the frame, so the
+     loop sits behind the far corner of the block instead (AIR_TALL: centre x -37, z -37, a smaller and slower lap), high in the frame, just under the header.
+     ?air=in restores the Run355T airship exactly (loop over the block, full size, no haze). Tuning switches, not used by the page itself: ?airu ?airq ?aira ?airr ?airs (path), ?airk (size), ?airh (haze). */
+  const AIRQ = new URLSearchParams(location.search), AIR_IN = AIRQ.get('air') === 'in', AIR_TALL = !AIR_IN && innerHeight > innerWidth * 1.15, AIRN = (k, d) => { const v = parseFloat(AIRQ.get(k)); return isFinite(v) ? v : d; };
+  const A = AIR_IN ? 10 : AIRN('aira', AIR_TALL ? 5 : 6), RR = AIR_IN ? 12 : AIRN('airr', AIR_TALL ? 4 : 9), Q0 = AIR_IN ? 44 : AIRN('airq', AIR_TALL ? -52.5 : 51), U0 = AIR_IN ? 0 : AIRN('airu', AIR_TALL ? 0 : 66), HALT = 90, V = AIR_IN ? 3.0 : (AIR_TALL ? 1.8 : 2.4), S0 = AIR_IN ? 7 : AIRN('airs', 52.3), SL = 2 * A,   /* RUN355T: was A 72, RR 22, Q0 5, V 3.4, S0 46.3 (partly cut or out of frame 35-48 percent of the lap); now fully inside every default view */ AL = Math.PI * RR, TOT = 2 * SL + 2 * AL, R2 = Math.SQRT1_2;
   const U2 = [0, 0], WP = [0, 0, 0, 0, 0, 0], POSE = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
   const uqInto = (s, out) => {
     s = ((s % TOT) + TOT) % TOT;
@@ -18860,7 +18866,7 @@ async function run323aSky() {
     if (s < SL) { out[0] = A - s; out[1] = Q0 - RR; return; } s -= SL;
     const th = Math.PI + s / RR; out[0] = -A + RR * Math.sin(th); out[1] = Q0 + RR * Math.cos(th);
   };
-  const wposInto = (s, o) => { uqInto(s, U2); WP[o] = (U2[1] + U2[0]) * R2; WP[o + 1] = (U2[1] - U2[0]) * R2; };
+  const wposInto = (s, o) => { uqInto(s, U2); WP[o] = (U2[1] + U2[0] + U0) * R2; WP[o + 1] = (U2[1] - U2[0] - U0) * R2; };
   const poseAt = (t, P) => {
     P = P || POSE; const s = S0 + V * t; wposInto(s - 6, 0); wposInto(s, 2); wposInto(s + 6, 4);
     const fx = WP[4] - WP[0], fz = WP[5] - WP[1], gx = WP[4] - WP[2], gz = WP[5] - WP[3], hx = WP[2] - WP[0], hz = WP[3] - WP[1];
@@ -18868,7 +18874,27 @@ async function run323aSky() {
     P.x = WP[2]; P.z = WP[3]; P.y = HALT + .9 * Math.sin(t * .31) + .5 * Math.sin(t * .13 + 1.7); P.yaw = Math.atan2(-fz, fx);
     P.roll = clamp(turn * 1.6, -.06, .06) + .012 * Math.sin(t * .5); P.pitch = .012 * Math.sin(t * .27 + .6); return P;
   };
-  const AB = { root, A, RR, Q0, HALT, V, S0, TOT, pose: poseAt };
+  const AB = { root, A, RR, Q0, U0, HALT, V, S0, TOT, pose: poseAt };
+  /* RUN364C_CALM: size and night haze. The camera is orthographic, so distance cannot make the airship smaller: it is scaled. Haze = hull and steel darker and cooler, reflections and the
+     city glow on the hull weaker, a little of the sky's own blue added, the ad screen dimmer, and the light strips lose most of their red (pink turns a quiet violet-blue). */
+  const AIR_K = AIR_IN ? 1 : AIRN('airk', .45), AIR_H = AIR_IN ? 0 : Math.min(1, Math.max(0, AIRN('airh', .75))); AB.k = AIR_K; AB.haze = AIR_H; AB.out = !AIR_IN; AB.tall = AIR_TALL;
+  if (AIR_K !== 1) root.scale.setScalar(AIR_K);
+  if (AIR_H > 0) {
+    const d = 1 - .62 * AIR_H; matP.color.setRGB(d * .86, d * .9, d); matS.color.setRGB(d * .86, d * .9, d); matP.envMapIntensity *= 1 - .7 * AIR_H; matS.envMapIntensity *= 1 - .7 * AIR_H;
+    matP.emissive.setRGB(.004 * AIR_H, .006 * AIR_H, .03 * AIR_H); matS.emissive.setRGB(.004 * AIR_H, .006 * AIR_H, .03 * AIR_H);
+    const l = 1 - .8 * AIR_H, lr = 1 - .65 * AIR_H; matL.color.setRGB(l * lr, l, l); SU.uGain.value = 1 - .75 * AIR_H; UG.uGlow.value = 1 - .7 * AIR_H;
+  }
+  /* RUN364C_CALM: the airship is never shown cut by the frame edge. In a closer view (District) part of its lap lies outside the frame; before it reaches the edge it sinks into the night haze
+     (about 0.5 s), and it comes back the same way. Test: its bounding sphere, with a margin, against the frame. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
+  const AF = { f: -1, t: 0, c: new T.Vector3(), r: new T.Vector3(), bP: matP.color.clone(), bS: matS.color.clone(), bL: matL.color.clone(), eP: matP.envMapIntensity, eS: matS.envMapIntensity, g: SU.uGain.value, w: UG.uGlow.value };
+  const airFade = cam => {
+    AF.c.copy(root.position); AF.r.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(21 * AIR_K).add(AF.c); AF.c.project(cam); AF.r.project(cam);
+    const mx = Math.abs(AF.r.x - AF.c.x) * 1.2, my = mx * (cam.right - cam.left) / (cam.top - cam.bottom), tg = Math.abs(AF.c.x) < 1 - mx && Math.abs(AF.c.y) < 1 - my ? 1 : 0;
+    const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - AF.t) / 1000)), f0 = AF.f; AF.t = now; AF.f = f0 < 0 ? tg : f0 + (tg - f0) * (1 - Math.exp(-dt / .2));
+    if (f0 < 0 || Math.abs(AF.f - f0) > .001) { const f = AF.f; matP.color.copy(AF.bP).multiplyScalar(f); matS.color.copy(AF.bS).multiplyScalar(f); matL.color.copy(AF.bL).multiplyScalar(f); matP.envMapIntensity = AF.eP * f; matS.envMapIntensity = AF.eS * f; SU.uGain.value = AF.g * f; UG.uGlow.value = AF.w * f; }
+    return AF.f > .02;
+  };
+  AB.fade = AF;
   root.rotation.order = 'YZX';
   const placeAirship = t => {
     const p = poseAt(t); root.position.set(p.x, p.y, p.z); root.rotation.set(p.roll, p.yaw, p.pitch);
@@ -18956,7 +18982,7 @@ async function run323aSky() {
   // main camera only; hidden (and not posed) when the view is nearly straight down
   const prevScene = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, cam, rt, a5, a6) {
-    if (cam === mainCam) { const vis = controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis !== root.visible) root.visible = vis; if (vis) placeAirship(sim.t); weather(sim.t); }
+    if (cam === mainCam) { let vis = controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis) { placeAirship(sim.t); if (AB.out) vis = airFade(cam); } if (vis !== root.visible) root.visible = vis; weather(sim.t); }
     if (prevScene) prevScene.call(this, r, s, cam, rt, a5, a6);
   };
   window.__RAIN349__ = RAIN349; window.__AIRSHIP323A__ = AB; window.__WEATHER323A__ = { intensity, flashAt, events: () => { genEv(1000); return ev.slice(0, 12).map(e => e.t); }, state: W3, quad, lights, rim: rimL, pulses: evPulses, qu: QU };
@@ -20524,7 +20550,7 @@ await (async function run340hHolo() {
   const P = window.__HOLO340 = { ok: false };
   try {
     const qs = new URLSearchParams(location.search);
-    if (qs.get('holo340') === '0') { P.off = true; return; }
+    if (qs.get('holo340') !== '1') { P.off = true; return; }      /* RUN364C_CALM (owner 2026-11-15): the roof hologram is cut for the calmer view. Nothing of it is fetched or built: no figure, pad, LED ring or light shaft. ?holo340=1 shows it again. */
     const qn = (k, d) => { const v = parseFloat(qs.get(k)); return isFinite(v) ? v : d; };
     const ROOF_Y = qn('h340roof', 34.9), LEG_H = 3.0, SX = qn('h340x', 22.5), SY = qn('h340y', ROOF_Y + LEG_H), SZ = qn('h340z', -21.7), HT = qn('h340h', 28), YAW0 = qn('h340yaw', Math.PI / 4), GAIN = qn('h340g', .50), PRE = qn('h340pre', 1) > 0;
     const R_SHAFT_TOP = 1.5, R_SHAFT_BOT = 2.3, SHAFT_H = 11, MODEL_H = 1.975, FEET = .012, BASE_TOP = 1.05, S = HT / (MODEL_H - FEET);
@@ -21557,7 +21583,8 @@ void main() {
     }),
     airship: sampled('airship', 2.4, 2.2, .6, (t, u) => {
       const p = AB().pose(tvOf(t), _ap);
-      return { P: new V3(p.x, p.y - .5, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26, hh: 13 };
+      const k = AB().k || 1;      /* RUN364C_CALM: the airship is smaller now; the shot keeps it at the same share of the frame */
+      return { P: new V3(p.x, p.y - .5 * k, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26 * k, hh: 13 * k };
     }),
     block: { id: 'block', trans: 1.6, hold: .8, keys: (S0, hd) => [{ t: S0 + 1.6, ov: 1 }, { t: S0 + 1.6 + hd, ov: 1, push: 1.03 }] },
     end: { id: 'end', trans: 3.0, hold: .8, keys: (S0, hd) => [{ t: S0 + 3.0, ov: 1, push: 1.03 }, { t: S0 + 3.0 + hd, ov: 1, push: 1.0 }] }
