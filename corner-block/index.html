@@ -498,7 +498,7 @@ if ( cuP361.x + cuP361.y > 0.0 ) {
 			float cuK = smoothstep( cuQ361.x, cuQ361.x + cuQ361.y, cuM );   // the floor: far from a sign nothing is added
 			${C.poolDirOn ? `vec3 cuL0 = texture( cuVol361[ 0 ], cuB + cuS * 0.2 ).rgb;
 			float cuM0 = max( cuL0.r, max( cuL0.g, cuL0.b ) ); cuM0 *= cuM0;
-			cuK *= clamp( 0.5 + cuQ361.z * ( cuM - cuM0 ) / ( cuM + cuM0 + 0.002 ), 0.0, 1.0 );   // the direction test: light from the surface's own plane is turned down` : ''}
+			cuK *= clamp( 0.5 + cuQ361.z * ( cuM - cuM0 ) / ( cuM + cuM0 + 0.002 ), 0.0, 1.0 );   // the direction test: light from the surface's own plane is turned down` : 'cuK *= 0.5;   // phone tier: no direction test (it would cost a second texture read), so the pools run at the strength the test gives a surface that is neither in front of a light nor behind it'}
 			cuL *= cuP361.x * cuK * ( 1.0 + cuP361.z * max( cuN.y, 0.0 ) );   // the ground is dark paint: it takes a little more, so a pool reads on the pavement
 			vec3 cuA = cuL * material.diffuseColor;
 			#ifdef STANDARD
