@@ -18885,11 +18885,11 @@ async function run323aSky() {
     const l = 1 - .8 * AIR_H, lr = 1 - .65 * AIR_H; matL.color.setRGB(l * lr, l, l); SU.uGain.value = 1 - .75 * AIR_H; UG.uGlow.value = 1 - .7 * AIR_H;
   }
   /* RUN364C_CALM: the airship is never shown cut by the frame edge. In a closer view (District) part of its lap lies outside the frame; before it reaches the edge it sinks into the night haze
-     (about 0.5 s), and it comes back the same way. Test: its bounding sphere, with a margin, against the frame. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
+     (about 0.5 s), and it comes back the same way. Test: its bounding sphere, with a margin, against the frame; in a close-up (the tour's airship shot) the margin stops at half the frame, so a centred airship always shows. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
   const AF = { f: -1, t: 0, c: new T.Vector3(), r: new T.Vector3(), bP: matP.color.clone(), bS: matS.color.clone(), bL: matL.color.clone(), eP: matP.envMapIntensity, eS: matS.envMapIntensity, g: SU.uGain.value, w: UG.uGlow.value };
   const airFade = cam => {
     AF.c.copy(root.position); AF.r.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(21 * AIR_K).add(AF.c); AF.c.project(cam); AF.r.project(cam);
-    const mx = Math.abs(AF.r.x - AF.c.x) * 1.2, my = mx * (cam.right - cam.left) / (cam.top - cam.bottom), tg = Math.abs(AF.c.x) < 1 - mx && Math.abs(AF.c.y) < 1 - my ? 1 : 0;
+    const m0 = Math.abs(AF.r.x - AF.c.x) * 1.2, mx = Math.min(.5, m0), my = Math.min(.5, m0 * (cam.right - cam.left) / (cam.top - cam.bottom)), tg = Math.abs(AF.c.x) < 1 - mx && Math.abs(AF.c.y) < 1 - my ? 1 : 0;
     const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - AF.t) / 1000)), f0 = AF.f; AF.t = now; AF.f = f0 < 0 ? tg : f0 + (tg - f0) * (1 - Math.exp(-dt / .2));
     if (f0 < 0 || Math.abs(AF.f - f0) > .001) { const f = AF.f; matP.color.copy(AF.bP).multiplyScalar(f); matS.color.copy(AF.bS).multiplyScalar(f); matL.color.copy(AF.bL).multiplyScalar(f); matP.envMapIntensity = AF.eP * f; matS.envMapIntensity = AF.eS * f; SU.uGain.value = AF.g * f; UG.uGlow.value = AF.w * f; }
     return AF.f > .02;
