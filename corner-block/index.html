@@ -426,23 +426,32 @@ window.__TIER352__ = PHONE352 ? 'phone' : 'full';
 /* RUN361_CLOSEUP_A_BEGIN: close-up pass 1, part A (light pools and reflections, compiled into the lit shaders).
    What it adds to every lit material (standard, physical, lambert, phong, toon), with no new shader program, no new define and no change to any material object:
    (1) LIGHT POOLS. One small 3D picture of the block (a light volume) holds the light that the glowing surfaces (neon tubes, lit signs, lit windows) throw on what is near them.
-       Part B fills it once after the city has loaded. A lit pixel reads it once, at its own place pushed 0.9 m along its normal, and adds that light times its own colour.
-       So a wall or pavement beside a sign takes the sign's colour, and a surface that faces away takes less. It is not a real light: no shadow, one texture read.
+       Part B fills it once after the city has loaded. A lit pixel reads it at its own place pushed 1.1 m along its normal and adds that light times its own colour.
+       So a wall or pavement beside a sign takes the sign's colour. It is not a real light: no shadow.
+       REPAIR after gate round 1 (the first version laid a warm veil over close views: it lifted the blacks and fed the bloom). Four rules now keep the light on the surfaces:
+       (a) a floor: light below cuQ361.x adds nothing, so only the pool near a sign shows and the rest of the street keeps today's blacks;
+       (b) a cap: what a pool adds to a surface never passes cuQ361.w, which is under the page's bloom threshold (1.12), so a pool cannot start a glow in the air;
+       (c) a direction test (desktop tier, one more texture read at 0.2 m): light that is strongest AT the surface comes from the surface's own plane (a wall round its own lit window,
+           the pavement beside a rim light) and is turned down; light that grows away from the surface comes from in front and stays;
+       (d) no added gloss on paint: the first version added a little pool light to every standard material's highlight, also on black paint. Now only metal mirrors the pool.
+       Measured on the gate's close views against the page before pass 1 (Modal T4, 14-15 Nov 2026): the first version lifted the dark pixels by 6 brightness levels of 255 and 36% of them by more than 6;
+       with these rules they move by -0.2 to +0.4 levels and 4 to 5% by more than 6 (the pools themselves).
    (2) REFLECTIONS. Materials that have no reflection picture of their own read one small night-street picture along the mirrored view direction, blurred by their roughness and
        weighted by their own specular colour, so metal picks up the neon band and matt paint does not change. (Measured 14 Nov 2026: 71% of the standard triangles already carry the page's
        own night picture; this reaches the other 29%: lamp posts, pipes, fire escapes, rails, car glass and trim. Metal near a sign also mirrors the pool light, in every material.)
-   Both are scaled by one shared vec4 (cuP361: x pools, y reflections); with both at 0 the added code is skipped. The uniforms sit in ShaderLib, so three hands them to every
+   Both are scaled by one shared vec4 (cuP361: x pools, y reflections, z extra share for surfaces that face up); with both at 0 the added code is skipped. cuQ361: x floor, y width of the rise above the floor, z strength of the direction test, w cap. The uniforms sit in ShaderLib, so three hands them to every
    material program; the values are shared objects (an array and a Float32Array are not cloned by UniformsUtils.clone), so part B drives every material from one place.
    This block must run before the first shader is compiled. Switches: ?cu=0 (everything of pass 1 off: the page is then the page before this run), ?cu=pools,sheen,ao,aa,steam (only the named parts).
    State and numbers: window.__CU361__. */
 const CU361 = (() => {
   const C = window.__CU361__ = { on: true, pools: true, sheen: true, ao: true, aa: true, steam: true, tier: PHONE352 ? 'phone' : 'full', error: null, diag: {},
-    poolGain: 2.2, poolWide: .3, sheenGain: 2.0, aoGain: 1.0, glowK: .6, P: new Float32Array(4),
+    poolGain: 2.2, poolWide: .3, poolFloor: .12, poolRise: .30, poolDir: 1.6, poolCap: .35, poolUp: .9, sheenGain: 2.0, aoGain: .8, glowK: 1, P: new Float32Array(4), Q: new Float32Array(4),
     bp: { rCore: 1, rTail: 3, tailMix: 1.3, sat: 1.3, pct: .992, ref: 0 } };   // bake numbers: box radii in cells (core, tail), weight of the tail, colour boost, percentile that sets the scale (or a pinned ref)
   try {
     const KEYS = ['pools', 'sheen', 'ao', 'aa', 'steam'], v = new URLSearchParams(location.search).get('cu');
     if (v === '0') { C.on = false; for (const k of KEYS) C[k] = false; return C; }
     if (v && v !== '1') { const s = new Set(v.split(',')); for (const k of KEYS) C[k] = s.has(k); }
+    C.poolDirOn = !PHONE352;   // the direction test costs one more texture read: desktop tier only
     if (PHONE352) { C.ao = false; C.aa = false; C.sheen = false; }   // phone tier: no extra full-screen passes (it already draws at 2x and has no room for them), and one added texture read a pixel, not two
     if (!C.pools && !C.sheen) return C;
     // the light volume: x and z in half-metre cells over the block and its edge, y in 1.4 m slabs from under the plinth to above the crown
@@ -465,13 +474,14 @@ const CU361 = (() => {
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     const et = new THREE.CanvasTexture(cv); et.colorSpace = THREE.SRGBColorSpace; et.wrapS = THREE.RepeatWrapping; et.wrapT = THREE.ClampToEdgeWrapping; et.minFilter = THREE.LinearMipmapLinearFilter; et.magFilter = THREE.LinearFilter; et.generateMipmaps = true; et.needsUpdate = true;
     C.envTex = et;
-    for (const k of ['standard', 'physical', 'lambert', 'phong', 'toon']) { const U = THREE.ShaderLib[k].uniforms; U.cuVol361 = { value: [vt] }; U.cuEnv361 = { value: [et] }; U.cuP361 = { value: C.P }; }
+    for (const k of ['standard', 'physical', 'lambert', 'phong', 'toon']) { const U = THREE.ShaderLib[k].uniforms; U.cuVol361 = { value: [vt] }; U.cuEnv361 = { value: [et] }; U.cuP361 = { value: C.P }; U.cuQ361 = { value: C.Q }; }
     const f = x => (+x).toFixed(5), SC = THREE.ShaderChunk;
     C.chunk0 = { pars: SC.lights_pars_begin, end: SC.lights_fragment_end };
     SC.lights_pars_begin = SC.lights_pars_begin + `
 uniform mediump sampler3D cuVol361[ 1 ];
 uniform sampler2D cuEnv361[ 1 ];
 uniform vec4 cuP361;
+uniform vec4 cuQ361;
 `;
     SC.lights_fragment_end = `
 if ( cuP361.x + cuP361.y > 0.0 ) {
@@ -479,13 +489,24 @@ if ( cuP361.x + cuP361.y > 0.0 ) {
 	${C.pools ? `if ( cuP361.x > 0.0 ) {
 		vec3 cuW = ( - vViewPosition - viewMatrix[ 3 ].xyz ) * cuV;
 		vec3 cuN = normal * cuV;
-		vec3 cuQ = ( cuW + cuN * 0.9 - vec3( ${f(MIN[0])}, ${f(MIN[1])}, ${f(MIN[2])} ) ) * vec3( ${f(1 / SIZE[0])}, ${f(1 / SIZE[1])}, ${f(1 / SIZE[2])} );
-		vec3 cuL = texture( cuVol361[ 0 ], cuQ ).rgb;
-		cuL = cuL * cuL * ( cuP361.x * ( 1.0 + 0.9 * max( cuN.y, 0.0 ) ) );   // the ground is dark paint: it takes a little more, so a pool reads on the street
-		reflectedLight.directDiffuse += cuL * material.diffuseColor;
-		#ifdef STANDARD
-			reflectedLight.directSpecular += cuL * material.specularColor * ( 0.9 - 0.5 * material.roughness );
-		#endif
+		vec3 cuB = ( cuW - vec3( ${f(MIN[0])}, ${f(MIN[1])}, ${f(MIN[2])} ) ) * vec3( ${f(1 / SIZE[0])}, ${f(1 / SIZE[1])}, ${f(1 / SIZE[2])} );
+		vec3 cuS = cuN * vec3( ${f(1 / SIZE[0])}, ${f(1 / SIZE[1])}, ${f(1 / SIZE[2])} );
+		vec3 cuL = texture( cuVol361[ 0 ], cuB + cuS * 1.1 ).rgb;
+		cuL *= cuL;
+		float cuM = max( cuL.r, max( cuL.g, cuL.b ) );
+		if ( cuM > cuQ361.x ) {
+			float cuK = smoothstep( cuQ361.x, cuQ361.x + cuQ361.y, cuM );   // the floor: far from a sign nothing is added
+			${C.poolDirOn ? `vec3 cuL0 = texture( cuVol361[ 0 ], cuB + cuS * 0.2 ).rgb;
+			float cuM0 = max( cuL0.r, max( cuL0.g, cuL0.b ) ); cuM0 *= cuM0;
+			cuK *= clamp( 0.5 + cuQ361.z * ( cuM - cuM0 ) / ( cuM + cuM0 + 0.002 ), 0.0, 1.0 );   // the direction test: light from the surface's own plane is turned down` : ''}
+			cuL *= cuP361.x * cuK * ( 1.0 + cuP361.z * max( cuN.y, 0.0 ) );   // the ground is dark paint: it takes a little more, so a pool reads on the pavement
+			vec3 cuA = cuL * material.diffuseColor;
+			#ifdef STANDARD
+				cuA += cuL * max( material.specularColor - vec3( 0.04 ), vec3( 0.0 ) ) * ( 0.9 - 0.5 * material.roughness );   // metal has no paint colour: it mirrors the pool
+			#endif
+			cuA /= 1.0 + max( cuA.r, max( cuA.g, cuA.b ) ) / cuQ361.w;   // the cap: a pool stays on the surface, under the bloom threshold
+			reflectedLight.directDiffuse += cuA;
+		}
 	}` : ''}
 	${C.sheen ? `#if defined( STANDARD ) && ! defined( USE_ENVMAP )
 	if ( cuP361.y > 0.0 ) {
@@ -20020,7 +20041,9 @@ await (async function () {
    (2) CONTACT SHADOWS, desktop tier only: ambient shadowing from the scene's own depth (no second draw of the city), at half size, blurred once, and multiplied into the picture inside the
        page's one output draw (the Post345 shader). It fades in between 1.7x and 2.8x zoom and is off below (Overview and District), where the depth copy is off too: the wide views pay nothing.
    (3) EDGE PASS, desktop tier only, from 1.75x zoom, and only where the page draws at less than 1.5 device pixels per CSS pixel: the finished picture goes through SMAA before it reaches the canvas.
-   (4) The round glow sprites of Run68 are turned down (x glowK), because the pools now do their job.
+   (4) The round glow sprites of Run68 keep today's strength (glowK 1). The first version turned them down to 60%; the repaired pools are local, so the sprites are needed again.
+   REPAIR after gate round 1: the contact shadows are tighter and lighter (radius 0.8 m, strength 0.8); the rim lights of the plinth no longer feed the pools (they laid a yellow glow on the pavement behind the fence and on the plinth's black band),
+   and the frame driver hands the floor, cap and direction numbers of part A to the shaders.
    Quality low switches (2) and (3) and the reflections off. Nothing here calls Math.random or changes the simulation. */
 (function () {
   const C = CU361; if (!C.on) return;
@@ -20033,6 +20056,7 @@ await (async function () {
 
     // ---------------------------------------------------------------- (1) bake
     const MOVER = /(^signal-)|(^|[^a-z])(car|vehicle|traffic|train|tram|monorail|airship|blimp|drone|crane|elevator|lift|pod|sweeper|dragon|boat|bus|taxi|bike|heli|hover|fan|rotor|rain|steam|mist|spill|glow|halo|flare|beam|searchlight|holo|backdrop|star|moon|cloud|puddle|ripple|splash|spark|firework|bird|cat|robot)s?([^a-z]|$)/i;   // parts that move, flicker or are light effects themselves: they do not feed the baked pools
+    const RIM = /plinth[^ ]*led|b166-led/i;   // edge lights of the plinth: a line of light on a black wall, not a lamp for the street
     const radiance = m => {
       if (!m || m.visible === false) return null;
       if (m.blending === T.AdditiveBlending || m.depthWrite === false || (m.transparent && m.opacity < .6)) return null;
@@ -20053,6 +20077,7 @@ await (async function () {
       scene.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
         const mats = Array.isArray(o.material) ? o.material : [o.material]; let any = false; for (const m of mats) if (radiance(m)) { any = true; break; } if (!any) return;
         let mover = '', shown = true; for (let p = o; p; p = p.parent) { if (!p.visible) shown = false; if (!mover && p.name && MOVER.test(p.name)) mover = p.name; }
+        if (!mover && (RIM.test(o.name || '') || mats.some(m => m && RIM.test(m.name || '')))) mover = 'rim light, left out';
         if (!mover && o.isSkinnedMesh) mover = 'skinned'; if (!mover && o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.usage === T.DynamicDrawUsage) mover = 'dynamic instances'; if (!mover && o.isBatchedMesh) mover = 'batched';
         if (shown) list.push({ o, mats, mover }); });
       return { list }; };
@@ -20185,9 +20210,9 @@ await (async function () {
         import('three/addons/postprocessing/GTAOPass.js').then(({ GTAOPass }) => {
           if (!P345.on) { D.ao = 'post chain fell back, contact shadows off'; return; }
           const g = new GTAOPass(scene, camera, 8, 8); g.normalRenderTarget.dispose(); g.pdRenderTarget.dispose();
-          for (const rt of rts) { const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }   // the scene targets keep a depth copy that the shadow pass can read
+          for (const rt of rts) { if (rt.depthTexture) continue; const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }   // the scene targets keep a depth copy that the shadow pass can read
           g.setGBuffer(rts[0].depthTexture);   // normals are rebuilt from depth: nothing is drawn a second time
-          g.updateGtaoMaterial({ radius: 1.3, distanceExponent: 1.2, thickness: 1.0, distanceFallOff: 1, scale: 2.6, samples: 12, screenSpaceRadius: false });
+          g.updateGtaoMaterial({ radius: .8, distanceExponent: 1.2, thickness: 1.0, distanceFallOff: 1, scale: 1.8, samples: 12, screenSpaceRadius: false });   // REPAIR: was radius 1.3 m, scale 2.6. With the veil gone that darkened whole shop fronts (mid tones 4 to 8 levels down); now it stays at the contacts
           const blurRT = new T.WebGLRenderTarget(8, 8, { depthBuffer: false });
           const blurM = new T.ShaderMaterial({ name: 'cu361-ao-blur', depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: { tAO: { value: null }, tDepth: { value: null }, res: { value: new T.Vector2(8, 8) }, zk: { value: 1 } },
             vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -20235,10 +20260,11 @@ await (async function () {
       }
       C.P[0] = C.pools ? C.poolGain * fade * (C.poolWide + (1 - C.poolWide) * sstep(1.0, 3.2, z)) : 0;   // wide views keep today's contrast: the pools run at 30% there and reach full strength at 3.2x
       C.P[1] = (C.sheen && !low) ? C.sheenGain * (.45 + .55 * sstep(1.2, 3.0, z)) : 0;
-      C.aoK = (aoRun && !low) ? C.aoGain * sstep(1.7, 2.8, z) : 0;
+      C.P[2] = C.poolUp; C.Q[0] = C.poolFloor; C.Q[1] = Math.max(.01, C.poolRise); C.Q[2] = C.poolDir; C.Q[3] = Math.max(.02, C.poolCap);
+      C.aoK = (aoRun && !low && !C.aoHold) ? C.aoGain * sstep(1.7, 2.8, z) : 0;
       if (z >= 1.75) aaZ = true; else if (z <= 1.65) aaZ = false;                                                // the edge pass runs in close views only: the wide views cost what they cost today
-      C.aaOn = !!(aaRun && !low && aaZ && renderer.getPixelRatio() < 1.5);
-      if (aoRun) { const need = C.aoK > 0; for (const rt of rts) rt.resolveDepthBuffer = need || !P345.noDepthResolve; }
+      C.aaOn = !!(aaRun && !low && aaZ && !C.aaOff && renderer.getPixelRatio() < 1.5);
+      if (aoRun) { const need = C.aoK > 0 || !!(window.__LENS362__ && window.__LENS362__.need); for (const rt of rts) rt.resolveDepthBuffer = need || !P345.noDepthResolve; }
       D.ready = !!((!C.pools || (D.baked && fade >= 1 && !gen)) && (!C.ao || D.ao) && (!C.aa || D.aa));
     };
     C.rebake = () => { if (!gen) gen = bakeGen(); };   // checks and tuning
