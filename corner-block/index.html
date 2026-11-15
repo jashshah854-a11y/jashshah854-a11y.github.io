@@ -20287,7 +20287,9 @@ await (async function () {
            knee: a thing a little behind the subject is a little soft, the far background is strongly soft.
        (b) The blur is a scatter-as-gather over 160 taps on a spiral. A tap counts where its own blur disc reaches the pixel. What lies behind a sharp thing does not bleed over it; a
            blurred thing in front spreads over what is behind it. So a sharp object in front of a blurred background keeps a clean edge, as in a photograph.
-       (c) What is nearer than the focus plane blurs at most L.nearPx, so a rail in front is soft and lettering there stays readable.
+       (c) The largest radii are sizes on the focus plane (L.maxM behind it, L.nearM in front), not screen pixels, so they shrink with the zoom as on a lens. In front the limit is small:
+           a rail is soft and lettering there stays readable.
+       ROUND 2 of v2: same method, gentler numbers (aperture .26 from .55, lens focus distance 40 m from 26, sharp zone 8 m from 6).
        It works on the unclipped light values, so lamps out of focus open into discs. The bloom and the output draw then read the blurred picture.
        The contact shadows of pass 1 are multiplied in before the blur, so they blur with the picture.
    (2) VIGNETTE and GRAIN, inside the page's one output draw (two lines at its end): corners a little darker, a faint grain that moves 24 times a second.
@@ -20298,12 +20300,13 @@ await (async function () {
 (function () {
   const L = window.__LENS362__ = { on: false, mode: 0, need: false, active: false, error: null, k: 0,
     z0: 3.0, z1: 4.5,      // fades in between these zoom levels
-    ap: .55,               // aperture: the blur radius, in metres on the focus plane, that a thing infinitely far behind it would get
-    F: 26,                 // focus distance of the lens in metres (not the page camera's distance): far behind the sharp zone the blur reaches half of ap at this distance
-    zone: 6,               // the sharp zone: within about half of this many metres of the focus plane the blur stays under 1.5 pixels at 8x, so a subject 20 m tall is sharp from base to roof
+    ap: .26,               // aperture: the blur radius, in metres on the focus plane, that a thing infinitely far behind it would get (round 1 of v2: .55, read as far stronger than the target)
+    F: 40,                 // focus distance of the lens in metres (not the page camera's distance): far behind the sharp zone the blur reaches half of ap at this distance (was 26)
+    zone: 8,               // the sharp zone: within about half of this many metres of the focus plane the blur stays under 1 pixel at 8x, so the subject and its close neighbours are sharp (was 6)
     auto: true,            // focus on what stands at the centre of the picture (the second-nearest of five depth readings there, so one thin post cannot take the focus); false = the plane through the point the camera orbits
-    maxPx: 14,             // largest blur radius behind the focus plane, in pixels of a 1080-line picture
-    nearPx: 4.5,           // largest blur radius in front of it
+    maxM: .095,            // largest blur radius behind the focus plane, in metres on the focus plane: 7.6 pixels at 8x and 4.75 at 5x on a 1080-line picture, so a sign in the background stays recognisable
+    nearM: .042,           // largest blur radius in front of it: 3.4 pixels at 8x and 2.1 at 5x, so a rail in front is soft and one plinth face does not show two sharpness levels
+    nearK: 1.5,            // the near side rises this much faster than the lens curve (the views with little depth behind the subject get their gradient from the front)
     debug: 0,              // 1 = draw the blur radius in place of the picture (checks)
     vig: .26, grain: .035, // corner darkening; grain, as a share of full brightness
     fov: 16,               // ?lens=2: angle of the lens in degrees
@@ -20340,7 +20343,7 @@ await (async function () {
     const U = { tDiffuse: { value: null }, tDepth: { value: null }, tA: { value: null }, tCuAO: { value: null }, uCuAO: { value: 0 }, uPx: { value: new T.Vector2(1, 1) },
       uCam: { value: new T.Vector4(.1, 600, 0, 230) },      // near, far, 1 under the lens of ?lens=2, focus distance when auto is off
       uDof: { value: new T.Vector4(0, 26, 14, 4.5) },       // aperture in pixels, focus distance of the lens in metres, largest far radius, largest near radius (pixels)
-      uDof2: { value: new T.Vector4(6, 1, 0, 0) } };        // depth of the sharp zone in metres, auto focus on or off, debug, unused
+      uDof2: { value: new T.Vector4(8, 1, 0, 1.5) } };      // depth of the sharp zone in metres, auto focus on or off, debug, how much faster the near side rises
     const mk = (name, fragmentShader) => new T.ShaderMaterial({ name, depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: U, vertexShader: VS, fragmentShader });
     /* A: the gather. coc() is the whole lens: the blur radius in pixels from a depth, nothing else. */
     const gatherM = mk('lens362-dof', `uniform sampler2D tDepth; uniform sampler2D tDiffuse; uniform sampler2D tCuAO; uniform float uCuAO; uniform vec2 uPx; uniform vec4 uCam; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
@@ -20348,7 +20351,7 @@ float zv(vec2 uv) { float d = texture2D(tDepth, uv).x; return uCam.z > 0.5 ? (uC
 float zFocus() { if (uDof2.y < 0.5) return uCam.w; float a1 = 1e9, a2 = 1e9;
 	for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : (i == 1 ? vec2(-0.03, 0.0) : (i == 2 ? vec2(0.03, 0.0) : (i == 3 ? vec2(0.0, -0.05) : vec2(0.0, 0.05)))); float z = zv(vec2(0.5) + o); if (z < a1) { a2 = a1; a1 = z; } else if (z < a2) a2 = z; }
 	return a2; }
-float coc(float z, float zF) { float d = z - zF, e = abs(d), k = uDof.x * e * e / (e + uDof2.x); return d > 0.0 ? min(uDof.z, k / (uDof.y + e)) : min(uDof.w, k / max(uDof.y - e, uDof.y * 0.25)); }
+float coc(float z, float zF) { float d = z - zF, e = abs(d), k = uDof.x * e * e / (e + uDof2.x); return d > 0.0 ? min(uDof.z, k / (uDof.y + e)) : min(uDof.w, k * uDof2.w / max(uDof.y - e, uDof.y * 0.25)); }
 vec3 tap(vec2 uv) { vec3 c = texture2D(tDiffuse, uv).rgb; if (uCuAO > 0.0) { float a = texture2D(tCuAO, uv).r; a = mix(a, 1.0, smoothstep(0.3, 1.0, max(c.r, max(c.g, c.b)))); c *= mix(1.0, a, uCuAO); } return c; }
 void main() {
 	float zF = zFocus(), zc = zv(vUv), cc = coc(zc, zF), R = max(uDof.z, uDof.w), tot = 1.0, r = 0.75, grow = (R * R - 0.5625) / 160.0, ce = cc;
@@ -20377,13 +20380,13 @@ void main() { vec4 a = texture2D(tA, vUv); float c = a.a * max(uDof.z, uDof.w); 
         if (!(L.k > 0) || !dt || !P345.on || readBuffer.resolveDepthBuffer !== true) return;
         const w = readBuffer.width, h = readBuffer.height;
         if (dofRT.width !== w || dofRT.height !== h) { dofRT.setSize(w, h); dofA.setSize(w, h); }
-        const hh = (camera.top - camera.bottom) / 2 / camera.zoom, pxm = h / (2 * hh), sc = h / 1080, maxR = Math.max(2, L.maxPx * sc);
+        const hh = (camera.top - camera.bottom) / 2 / camera.zoom, pxm = h / (2 * hh), maxR = Math.max(1, L.maxM * pxm);
         if (L.focus) fp.fromArray(L.focus); else fp.copy(controls.target);
         camera.getWorldDirection(vd); const zf = fp.sub(camera.position).dot(vd);
         U.tDiffuse.value = readBuffer.texture; U.tDepth.value = dt; U.uPx.value.set(1 / w, 1 / h);
         U.uCam.value.set(camera.near, camera.far, L.perspNow ? 1 : 0, zf);
-        U.uDof.value.set(L.ap * pxm * L.k, Math.max(1, L.F), maxR, Math.min(maxR, Math.max(.5, L.nearPx * sc)));
-        U.uDof2.value.set(Math.max(.01, L.zone), (L.auto && !L.focus) ? 1 : 0, L.debug ? 1 : 0, 0);
+        U.uDof.value.set(L.ap * pxm * L.k, Math.max(1, L.F), maxR, Math.min(maxR, Math.max(.5, L.nearM * pxm)));
+        U.uDof2.value.set(Math.max(.01, L.zone), (L.auto && !L.focus) ? 1 : 0, L.debug ? 1 : 0, L.nearK);
         const ao = fm.uniforms.uCuAO ? fm.uniforms.uCuAO.value : 0;                                              // contact shadows of pass 1: multiplied in here, before the blur, in place of the output draw
         if (ao > 0 && ao <= 1) { U.tCuAO.value = fm.uniforms.tCuAO.value; U.uCuAO.value = ao; fm.uniforms.uCuAO.value = 0; } else U.uCuAO.value = 0;
         const prev = r.getRenderTarget();
