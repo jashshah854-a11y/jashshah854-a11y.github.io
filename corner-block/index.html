@@ -21591,7 +21591,7 @@ void main() {
          city with the tallest tower and the koi behind it. Landscape: from the east-south-east (az 32 deg), which brings the airship and the towers closer together on screen and keeps the airship near level.
          Portrait: from the Overview side, steeper (el .8), the airship at the top of the frame over the whole block. Both look down, so the far backdrop stays out of frame. */
       if (AB().tall) return { P: new V3(p.x * .5 - 3, p.y * .5 + 6, p.z * .5 - 1.5), az: (45 + 3 * u) * E, el: .80, hw: 26, hh: 56 };
-      return { P: new V3(p.x * .5 - 6, p.y * .5 + 18.5, p.z * .5 - 2.5), az: (32 + 3 * u) * E, el: .50, hw: 36, hh: 20.25 };
+      return { P: new V3(p.x * .6 - 4.8, p.y * .6 + 14.8, p.z * .6 - 2), az: (32 + 3 * u) * E, el: .50, hw: 44, hh: 24.75 };      /* the airship stays inside the edge-fade margin along its whole leg */
     }),
     block: { id: 'block', trans: 1.6, hold: .8, keys: (S0, hd) => [{ t: S0 + 1.6, ov: 1 }, { t: S0 + 1.6 + hd, ov: 1, push: 1.03 }] },
     end: { id: 'end', trans: 3.0, hold: .8, keys: (S0, hd) => [{ t: S0 + 3.0, ov: 1, push: 1.03 }, { t: S0 + 3.0 + hd, ov: 1, push: 1.0 }] }
