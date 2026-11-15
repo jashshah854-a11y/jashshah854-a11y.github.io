@@ -18851,13 +18851,15 @@ async function run323aSky() {
   }
   scene.add(root); hide(root); res.draws = 4;
   // ---- path: smooth closed stadium loop in the screen frame (u = screen right, q = toward the camera), nose follows the tangent; scratch objects only
-  /* RUN364C_CALM (owner 2026-11-15, "cut him for the calmer view"; target = still C2). The airship no longer crosses the block: it flies a small closed loop OUTSIDE the plinth
-     (centre x 83, z -11 on a landscape screen: 35 to 60 m past the east edge, the open sky right of the towers in the Overview), at 45% size with night haze, so the koi is the one
-     hero above the roofs. U0 = offset of the loop centre along screen-right; Q0 = toward the camera. On a portrait screen (a phone) the right-hand sky is outside the frame, so the
-     loop sits behind the far corner of the block instead (AIR_TALL: centre x -37, z -37, a smaller and slower lap), high in the frame, just under the header.
-     ?air=in restores the Run355T airship exactly (loop over the block, full size, no haze). Tuning switches, not used by the page itself: ?airu ?airq ?aira ?airr ?airs (path), ?airk (size), ?airh (haze). */
+  /* RUN364C_CALM (owner 2026-11-15, "cut him for the calmer view"; target = still C2). The airship no longer crosses the block: it flies a small closed lap OUTSIDE the plinth
+     (centre x 79, z -14 on a landscape screen: about 35 to 60 m past the east edge, the open sky right of the towers in the Overview), at 45% size with night haze, so the koi is the one
+     hero above the roofs. U0 = offset of the lap centre along screen-right; Q0 = toward the camera. The lap is two long legs along the screen's horizontal with short pivot turns
+     (radius 4 m), so the airship cruises level for about two thirds of the lap: on this camera a heading toward or away from the viewer reads as a dive.
+     On a portrait screen (a phone) the right-hand sky is outside the frame, so the lap sits behind the far side of the block instead (AIR_TALL: centre x -23, z -48, at 82 m),
+     in the right half of the top sky, well under the header. ?air=in restores the Run355T airship exactly (loop over the block, full size, no haze).
+     Tuning switches, not used by the page itself: ?airu ?airq ?aira ?airr ?airs ?airy (path), ?airk (size), ?airh (haze). */
   const AIRQ = new URLSearchParams(location.search), AIR_IN = AIRQ.get('air') === 'in', AIR_TALL = !AIR_IN && innerHeight > innerWidth * 1.15, AIRN = (k, d) => { const v = parseFloat(AIRQ.get(k)); return isFinite(v) ? v : d; };
-  const A = AIR_IN ? 10 : AIRN('aira', AIR_TALL ? 5 : 6), RR = AIR_IN ? 12 : AIRN('airr', AIR_TALL ? 4 : 9), Q0 = AIR_IN ? 44 : AIRN('airq', AIR_TALL ? -52.5 : 51), U0 = AIR_IN ? 0 : AIRN('airu', AIR_TALL ? 0 : 66), HALT = 90, V = AIR_IN ? 3.0 : (AIR_TALL ? 1.8 : 2.4), S0 = AIR_IN ? 7 : AIRN('airs', 52.3), SL = 2 * A,   /* RUN355T: was A 72, RR 22, Q0 5, V 3.4, S0 46.3 (partly cut or out of frame 35-48 percent of the lap); now fully inside every default view */ AL = Math.PI * RR, TOT = 2 * SL + 2 * AL, R2 = Math.SQRT1_2;
+  const A = AIR_IN ? 10 : AIRN('aira', AIR_TALL ? 14 : 12), RR = AIR_IN ? 12 : AIRN('airr', 4), Q0 = AIR_IN ? 44 : AIRN('airq', AIR_TALL ? -50 : 46), U0 = AIR_IN ? 0 : AIRN('airu', AIR_TALL ? 18 : 66), HALT = AIR_IN ? 90 : AIRN('airy', AIR_TALL ? 82 : 90), V = AIR_IN ? 3.0 : (AIR_TALL ? 1.8 : 2.0), S0 = AIR_IN ? 7 : AIRN('airs', AIR_TALL ? 39.24 : 59.6), SL = 2 * A,   /* RUN355T: was A 72, RR 22, Q0 5, V 3.4, S0 46.3 (partly cut or out of frame 35-48 percent of the lap); now fully inside every default view */ AL = Math.PI * RR, TOT = 2 * SL + 2 * AL, R2 = Math.SQRT1_2;
   const U2 = [0, 0], WP = [0, 0, 0, 0, 0, 0], POSE = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
   const uqInto = (s, out) => {
     s = ((s % TOT) + TOT) % TOT;
@@ -18885,7 +18887,8 @@ async function run323aSky() {
     const l = 1 - .8 * AIR_H, lr = 1 - .65 * AIR_H; matL.color.setRGB(l * lr, l, l); SU.uGain.value = 1 - .75 * AIR_H; UG.uGlow.value = 1 - .7 * AIR_H;
   }
   /* RUN364C_CALM: the airship is never shown cut by the frame edge. In a closer view (District) part of its lap lies outside the frame; before it reaches the edge it sinks into the night haze
-     (about 0.5 s), and it comes back the same way. Test: its bounding sphere, with a margin, against the frame; in a close-up (the tour's airship shot) the margin stops at half the frame, so a centred airship always shows. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
+     (about 0.5 s), and it comes back the same way. Test: its bounding sphere, with a margin, against the frame; in a close-up the margin stops at half the frame, so a centred airship always
+     shows. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
   const AF = { f: -1, t: 0, c: new T.Vector3(), r: new T.Vector3(), bP: matP.color.clone(), bS: matS.color.clone(), bL: matL.color.clone(), eP: matP.envMapIntensity, eS: matS.envMapIntensity, g: SU.uGain.value, w: UG.uGlow.value };
   const airFade = cam => {
     AF.c.copy(root.position); AF.r.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(21 * AIR_K).add(AF.c); AF.c.project(cam); AF.r.project(cam);
@@ -21583,8 +21586,12 @@ void main() {
     }),
     airship: sampled('airship', 2.4, 2.2, .6, (t, u) => {
       const p = AB().pose(tvOf(t), _ap);
-      const k = AB().k || 1;      /* RUN364C_CALM: the airship is smaller now; the shot keeps it at the same share of the frame */
-      return { P: new V3(p.x, p.y - .5 * k, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26 * k, hh: 13 * k };
+      if (!AB().out) return { P: new V3(p.x, p.y - .5, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26, hh: 13 };
+      /* RUN364C_CALM round 2: a feature shot, not a close-up. The camera looks at the point half way between the airship and the towers, so the airship cruises at the edge of the lit
+         city with the tallest tower and the koi behind it. Landscape: from the east-south-east (az 32 deg), which brings the airship and the towers closer together on screen and keeps the airship near level.
+         Portrait: from the Overview side, steeper (el .8), the airship at the top of the frame over the whole block. Both look down, so the far backdrop stays out of frame. */
+      if (AB().tall) return { P: new V3(p.x * .5 - 3, p.y * .5 + 6, p.z * .5 - 1.5), az: (45 + 3 * u) * E, el: .80, hw: 26, hh: 56 };
+      return { P: new V3(p.x * .5 - 6, p.y * .5 + 18.5, p.z * .5 - 2.5), az: (32 + 3 * u) * E, el: .50, hw: 36, hh: 20.25 };
     }),
     block: { id: 'block', trans: 1.6, hold: .8, keys: (S0, hd) => [{ t: S0 + 1.6, ov: 1 }, { t: S0 + 1.6 + hd, ov: 1, push: 1.03 }] },
     end: { id: 'end', trans: 3.0, hold: .8, keys: (S0, hd) => [{ t: S0 + 3.0, ov: 1, push: 1.03 }, { t: S0 + 3.0 + hd, ov: 1, push: 1.0 }] }
@@ -21610,7 +21617,7 @@ void main() {
     for (let i = 0; i < n; i++) {
       const t0 = i * STEP;
       if (dOK) { let ok = 0, cnt = 0; const hd = SHOTS.dragon; for (let k = hd.trans; k <= hd.trans + hd.hold; k += .4) { dragonHead(tvOf(t0 + k), p); const a = Math.atan2(p.z - RING.z, p.x - RING.x); cnt++; if (Math.abs(wrapPi(a - 45 * DEG)) <= 90 * DEG) ok++; } tabs.Qd[i] = ok / cnt; }
-      if (aOK) { let ok = 0, cnt = 0; const sh = SHOTS.airship; for (let k = sh.trans; k <= sh.trans + sh.hold; k += .4) { const pp = AB().pose(tvOf(t0 + k), _ap); cnt++; if (Math.abs(wrapPi(pp.yaw - 45 * DEG)) <= 65 * DEG) ok++; } tabs.Qa[i] = ok / cnt; }
+      if (aOK) { let ok = 0, cnt = 0; const sh = SHOTS.airship; for (let k = sh.trans; k <= sh.trans + sh.hold; k += .4) { const pp = AB().pose(tvOf(t0 + k), _ap); cnt++; if (AB().out ? Math.abs(Math.sin(pp.yaw - 45 * DEG)) <= .42 : Math.abs(wrapPi(pp.yaw - 45 * DEG)) <= 65 * DEG) ok++; } tabs.Qa[i] = ok / cnt; }
     }
     return tabs;
   };
