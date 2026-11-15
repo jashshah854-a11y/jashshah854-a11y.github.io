@@ -20273,6 +20273,125 @@ await (async function () {
   } catch (e) { C.error = 'B: ' + String(e && e.message || e); C.P[0] = C.P[1] = 0; console.error('[cu361]', e); }
 })();
 /* RUN361_CLOSEUP_B_END */
+/* RUN362_LENS_BEGIN: close-range optics. A PROPOSAL for Jash to judge on stills; it is not part of close-up pass 1 and it is off unless the address carries ?lens=1 or ?lens=2.
+   Why: the blind reviewer of gate round 1 named optics as the largest gap to the "physical miniature" target: that picture reads as a camera looking at a model (shallow depth of field
+   on the hero shop front, a lens, faint grain), the page reads as a game view.
+   What ?lens=1 adds, desktop tier only, fading in between 3x and 4.5x zoom (below 3x nothing runs and nothing is drawn differently; the Overview and District are untouched):
+   (1) DEPTH OF FIELD. One pass between the scene draw and the bloom reads the scene's own colour and depth and blurs each pixel by its distance from the focus plane (the plane through the
+       thing at the centre of the picture, or L.focus). It works on the unclipped light values, so lamps out of focus open into discs. The bloom and the output draw then read the blurred picture.
+       The contact shadows of pass 1 are multiplied in before the blur, so they blur with the picture.
+   (2) VIGNETTE and GRAIN, inside the page's one output draw (two lines at its end): corners a little darker, a faint grain that moves 24 times a second.
+   ?lens=2 adds (3) A LENS IN PLACE OF THE PARALLEL VIEW: for the draw only, the camera is moved in along its own line of sight and given a perspective projection that shows the focus plane at
+       the same size. The page's own camera object, its controls and its labels still think in the parallel view, so labels and picking do not match the picture: stills only.
+       KNOWN FAULT of ?lens=2 (seen 15 Nov 2026 at the KURO stand): the wet-road mirror does not follow the lens and lays a smeared reflection over the street. Not fixed: it is an experiment.
+   Needs the fused post chain (RUN345P). Quality low switches it off. State and numbers: window.__LENS362__. */
+(function () {
+  const L = window.__LENS362__ = { on: false, mode: 0, need: false, active: false, error: null, k: 0,
+    z0: 3.0, z1: 4.5,      // fades in between these zoom levels
+    ap: .011,              // blur radius for each metre out of focus, as a share of that metre's size on screen
+    band: 2.0,             // metres on either side of the focus plane that stay sharp
+    auto: true,            // focus on what stands at the centre of the picture (the second-nearest of five depth readings there, so one thin post cannot take the focus); false = the plane through the point the camera orbits
+    maxPx: 13,             // largest blur radius, in pixels of a 1080-line picture
+    vig: .26, grain: .035, // corner darkening; grain, as a share of full brightness
+    fov: 16,               // ?lens=2: angle of the lens in degrees
+    focus: null };         // a world point [x, y, z] to focus on (switches auto off); null = auto, or the point the camera orbits
+  try {
+    const v = new URLSearchParams(location.search).get('lens');
+    if (!v || v === '0' || PHONE352) return;
+    const P345 = window.__POST345P__ || {}, fm = P345.fusedMaterial, out = P345.output, bloom = P345.bloom, T = THREE;
+    if (!composer || !P345.on || !fm || !out || !bloom || composer.passes.indexOf(bloom) < 1) { L.error = 'no fused post chain'; return; }
+    const fs = fm.fragmentShader, iEnd = fs.lastIndexOf('}'), UNI = 'uniform sampler2D tBloom;';
+    if (iEnd < 0 || fs.split(UNI).length !== 2) { L.error = 'output shader not as expected'; return; }
+    L.mode = v === '2' ? 2 : 1;
+    const sstep = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    // (2) vignette and grain at the end of the output draw (after tone mapping and the sRGB step, so the grain has the same size in dark and bright parts)
+    fm.fragmentShader = fs.slice(0, iEnd).replace(UNI, 'uniform vec4 uLens362; ' + UNI) + `
+	if ( uLens362.x + uLens362.y > 0.0 ) {
+		float v362 = smoothstep( 0.38, 1.3, length( ( vUv - 0.5 ) * vec2( uLens362.w, 1.0 ) ) * 1.25 );
+		gl_FragColor.rgb *= 1.0 - uLens362.x * v362;
+		highp uvec2 p362 = uvec2( gl_FragCoord.xy ) + uvec2( uint( uLens362.z ) * 7919u, uint( uLens362.z ) * 104729u );
+		highp uint n362 = ( p362.x * 1597334673u ) ^ ( p362.y * 3812015801u ); n362 = ( n362 ^ ( n362 >> 15 ) ) * 2246822519u; n362 ^= n362 >> 13;
+		highp uint m362 = n362 * 747796405u + 2891336453u; m362 = ( m362 ^ ( m362 >> 16 ) ) * 2246822519u; m362 ^= m362 >> 13;
+		highp float g362 = ( float( n362 >> 8 ) + float( m362 >> 8 ) ) * ( 1.0 / 16777216.0 ) - 1.0;   // highp by hand: this shader sets no int precision, and at medium precision float( uint ) overflowed to infinity on the T4 (white frame)
+		float l362 = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+		gl_FragColor.rgb += g362 * uLens362.y * ( 0.25 + 0.75 * smoothstep( 0.0, 0.25, l362 ) ) * ( 1.0 - 0.5 * l362 );   // least in the blacks, so the blacks stay black
+	}
+}`;
+    fm.uniforms.uLens362 = { value: new T.Vector4(0, 0, 0, 1) }; fm.needsUpdate = true;
+    // (1) depth of field
+    const rts = [composer.renderTarget1, composer.renderTarget2];
+    for (const rt of rts) { if (rt.depthTexture) continue; const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }
+    const dofRT = new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, depthBuffer: false });
+    const dofM = new T.ShaderMaterial({ name: 'lens362-dof', depthTest: false, depthWrite: false, blending: T.NoBlending,
+      uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, tCuAO: { value: null }, uCuAO: { value: 0 }, uPx: { value: new T.Vector2(1, 1) }, uCam: { value: new T.Vector4(.1, 600, 0, 230) }, uDof: { value: new T.Vector4(0, 1, 13, 1.6) }, uAuto: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform sampler2D tCuAO; uniform float uCuAO; uniform vec2 uPx; uniform vec4 uCam; uniform vec4 uDof; uniform float uAuto; varying vec2 vUv; float zF;
+float zv(vec2 uv) { float d = texture2D(tDepth, uv).x; return uCam.z > 0.5 ? (uCam.x * uCam.y) / (uCam.y - d * (uCam.y - uCam.x)) : uCam.x + d * (uCam.y - uCam.x); }   // metres from the camera plane
+float coc(float z) { return min(uDof.z, max(0.0, abs(z - zF) - uDof.y) * uDof.x); }                                                                                 // blur radius in pixels
+vec3 tap(vec2 uv) { vec3 c = texture2D(tDiffuse, uv).rgb; if (uCuAO > 0.0) { float a = texture2D(tCuAO, uv).r; a = mix(a, 1.0, smoothstep(0.3, 1.0, max(c.r, max(c.g, c.b)))); c *= mix(1.0, a, uCuAO); } return c; }
+void main() {
+	zF = uCam.w;
+	if (uAuto > 0.5) { float a1 = 1e9, a2 = 1e9; for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : (i == 1 ? vec2(-0.03, 0.0) : (i == 2 ? vec2(0.03, 0.0) : (i == 3 ? vec2(0.0, -0.05) : vec2(0.0, 0.05)))); float z = zv(vec2(0.5) + o); if (z < a1) { a2 = a1; a1 = z; } else if (z < a2) a2 = z; } zF = a2; }
+	float zc = zv(vUv), cc = coc(zc), tot = 1.0, r = 1.2;
+	vec3 col = tap(vUv);
+	for (int i = 0; i < 56; i++) {                      // a golden-angle spiral out to the largest radius
+		if (r > uDof.z) break;
+		float a = float(i) * 2.39996323;
+		vec2 uv = vUv + vec2(cos(a), sin(a)) * uPx * r;
+		float zs = zv(uv), cs = coc(zs);
+		if (zs > zc) cs = min(cs, cc * 2.0);              // what lies behind a sharp thing must not bleed over it
+		col += mix(col / tot, tap(uv), smoothstep(r - 0.5, r + 0.5, cs)); tot += 1.0;
+		r += uDof.w / r;
+	}
+	gl_FragColor = vec4(col / tot, texture2D(tDiffuse, vUv).a);
+}` });
+    const qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2), dofM); quad.frustumCulled = false; qs.add(quad);
+    const fp = new T.Vector3(), vd = new T.Vector3();
+    const pass = { isPass: true, enabled: false, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {},
+      render(r, writeBuffer, readBuffer) {
+        L.active = false; const dt = readBuffer.depthTexture;
+        if (!(L.k > 0) || !dt || !P345.on || readBuffer.resolveDepthBuffer !== true) return;
+        const w = readBuffer.width, h = readBuffer.height, U = dofM.uniforms; if (dofRT.width !== w || dofRT.height !== h) dofRT.setSize(w, h);
+        const hh = (camera.top - camera.bottom) / 2 / camera.zoom, pxm = h / (2 * hh), maxR = Math.max(2, L.maxPx * h / 1080);
+        if (L.focus) fp.fromArray(L.focus); else fp.copy(controls.target);
+        camera.getWorldDirection(vd); const zf = fp.sub(camera.position).dot(vd);
+        U.tDiffuse.value = readBuffer.texture; U.tDepth.value = dt; U.uPx.value.set(1 / w, 1 / h);
+        U.uCam.value.set(camera.near, camera.far, L.perspNow ? 1 : 0, zf); U.uAuto.value = (L.auto && !L.focus) ? 1 : 0; U.uDof.value.set(L.ap * pxm * L.k, L.band, maxR, Math.max(.4, (maxR * maxR - 1.44) / 104));
+        const ao = fm.uniforms.uCuAO ? fm.uniforms.uCuAO.value : 0;                                              // contact shadows of pass 1: multiplied in here, before the blur, in place of the output draw
+        if (ao > 0 && ao <= 1) { U.tCuAO.value = fm.uniforms.tCuAO.value; U.uCuAO.value = ao; fm.uniforms.uCuAO.value = 0; } else U.uCuAO.value = 0;
+        const prev = r.getRenderTarget(); r.setRenderTarget(dofRT); r.render(qs, qc); r.setRenderTarget(prev);
+        L.active = true; L.diag = { zf: +zf.toFixed(2), pxPerMetre: +pxm.toFixed(1), maxR: +maxR.toFixed(1), persp: !!L.perspNow };
+      } };
+    composer.passes.splice(composer.passes.indexOf(bloom), 0, pass); L.pass = pass;
+    const b0 = bloom.render; bloom.render = function (r, wb, rb, dt, mask) { return b0.call(this, r, wb, L.active ? dofRT : rb, dt, mask); };   // the bloom and the output draw read the blurred picture
+    const o0 = out.render; out.render = function (r, wb, rb, dt, mask) { return o0.call(this, r, wb, L.active ? dofRT : rb, dt, mask); };
+    // frame driver, and (3) the lens for the draw
+    const r0 = composer.render, pc = new T.PerspectiveCamera(), sPos = new T.Vector3(), sP = new T.Matrix4(), sPI = new T.Matrix4(), dir = new T.Vector3(); let had = false;
+    composer.render = function (dt) {
+      let lens = false, sN = 0, sF = 0;
+      try {
+        const z = camera.zoom, low = CFG.quality === 'low';
+        L.k = (low || !P345.on || L.off) ? 0 : sstep(L.z0, L.z1, z); L.need = L.k > 0; pass.enabled = L.need; L.active = false;
+        if (L.need) { for (const rt of rts) rt.resolveDepthBuffer = true; had = true; } else if (had) { had = false; for (const rt of rts) rt.resolveDepthBuffer = !P345.noDepthResolve; }
+        const cv = renderer.domElement; fm.uniforms.uLens362.value.set(L.vig * L.k, L.grain * L.k, Math.floor(performance.now() / 41.7) % 4096, cv.width / Math.max(1, cv.height));
+        L.perspNow = false; if (typeof CU361 !== 'undefined') CU361.aoHold = false;
+        if (L.mode === 2 && L.need) {
+          const hh = (camera.top - camera.bottom) / 2 / z, fov = 1.5 + (L.fov - 1.5) * L.k, D = hh / Math.tan(fov * Math.PI / 360);
+          sPos.copy(camera.position); sP.copy(camera.projectionMatrix); sPI.copy(camera.projectionMatrixInverse); sN = camera.near; sF = camera.far; lens = true;
+          dir.copy(camera.position).sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(dir, D);
+          camera.near = Math.max(.5, D * .08); camera.far = D + 320;
+          pc.fov = fov; pc.aspect = (camera.right - camera.left) / (camera.top - camera.bottom); pc.near = camera.near; pc.far = camera.far; pc.updateProjectionMatrix();
+          camera.projectionMatrix.copy(pc.projectionMatrix); camera.projectionMatrixInverse.copy(pc.projectionMatrixInverse); camera.updateMatrixWorld(true);
+          L.perspNow = true; L.D = +D.toFixed(1); if (typeof CU361 !== 'undefined') CU361.aoHold = true;   // the contact-shadow pass is built for the parallel view: off under the lens
+        }
+      } catch (e) { L.error = 'frame: ' + String(e && e.message || e); L.k = 0; L.need = false; pass.enabled = false; console.error('[lens362]', e); }
+      try { return r0.call(this, dt); }
+      finally { if (lens) { camera.position.copy(sPos); camera.near = sN; camera.far = sF; camera.projectionMatrix.copy(sP); camera.projectionMatrixInverse.copy(sPI); camera.updateMatrixWorld(true); } }
+    };
+    L.on = true;
+  } catch (e) { L.error = String(e && e.message || e); console.error('[lens362]', e); }
+})();
+/* RUN362_LENS_END */
 
 /* RUN345P_LIGHTS_BEGIN: light-uniform uploads once per program per render call. Profile: setProgram is 43 percent of the frame and the light uniforms (ten point lights, two directional, hemisphere,
    probe: ~55 setValue calls per upload) are re-walked on EVERY program switch; the main pass switches program ~460 times over ~240 programs, so about half of the walks are revisits of a program
