@@ -18891,7 +18891,7 @@ async function run323aSky() {
      shows. At 0 only the sky-blue haze term is left, then the root is hidden. Not used with ?air=in. */
   const AF = { f: -1, t: 0, c: new T.Vector3(), r: new T.Vector3(), bP: matP.color.clone(), bS: matS.color.clone(), bL: matL.color.clone(), eP: matP.envMapIntensity, eS: matS.envMapIntensity, g: SU.uGain.value, w: UG.uGlow.value };
   const airFade = cam => {
-    AF.c.copy(root.position); AF.r.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(21 * AIR_K).add(AF.c); AF.c.project(cam); AF.r.project(cam);
+    AF.c.copy(root.position); AF.r.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(13 * AIR_K).add(AF.c); AF.c.project(cam); AF.r.project(cam);
     const m0 = Math.abs(AF.r.x - AF.c.x) * 1.2, mx = Math.min(.5, m0), my = Math.min(.5, m0 * (cam.right - cam.left) / (cam.top - cam.bottom)), tg = Math.abs(AF.c.x) < 1 - mx && Math.abs(AF.c.y) < 1 - my ? 1 : 0;
     const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - AF.t) / 1000)), f0 = AF.f; AF.t = now; AF.f = f0 < 0 ? tg : f0 + (tg - f0) * (1 - Math.exp(-dt / .2));
     if (f0 < 0 || Math.abs(AF.f - f0) > .001) { const f = AF.f; matP.color.copy(AF.bP).multiplyScalar(f); matS.color.copy(AF.bS).multiplyScalar(f); matL.color.copy(AF.bL).multiplyScalar(f); matP.envMapIntensity = AF.eP * f; matS.envMapIntensity = AF.eS * f; SU.uGain.value = AF.g * f; UG.uGlow.value = AF.w * f; }
@@ -21588,10 +21588,10 @@ void main() {
       const p = AB().pose(tvOf(t), _ap);
       if (!AB().out) return { P: new V3(p.x, p.y - .5, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26, hh: 13 };
       /* RUN364C_CALM round 2: a feature shot, not a close-up. The camera looks at the point half way between the airship and the towers, so the airship cruises at the edge of the lit
-         city with the tallest tower and the koi behind it. Landscape: from the east-south-east (az 32 deg), which brings the airship and the towers closer together on screen and keeps the airship near level.
+         city with the tallest tower and the koi behind it. Landscape: from the east-south-east (az 26 deg), which brings the airship and the towers closer together on screen and keeps the airship near level.
          Portrait: from the Overview side, steeper (el .8), the airship at the top of the frame over the whole block. Both look down, so the far backdrop stays out of frame. */
       if (AB().tall) return { P: new V3(p.x * .5 - 3, p.y * .5 + 6, p.z * .5 - 1.5), az: (45 + 3 * u) * E, el: .80, hw: 26, hh: 56 };
-      return { P: new V3(p.x * .6 - 4.8, p.y * .6 + 14.8, p.z * .6 - 2), az: (32 + 3 * u) * E, el: .50, hw: 44, hh: 24.75 };      /* the airship stays inside the edge-fade margin along its whole leg */
+      return { P: new V3(p.x * .55 - 5.4, p.y * .55 + 20.6, p.z * .55 - 2.25), az: (26 + 3 * u) * E, el: .50, hw: 34, hh: 19.1 };      /* the airship stays inside the edge-fade margin along its whole leg */
     }),
     block: { id: 'block', trans: 1.6, hold: .8, keys: (S0, hd) => [{ t: S0 + 1.6, ov: 1 }, { t: S0 + 1.6 + hd, ov: 1, push: 1.03 }] },
     end: { id: 'end', trans: 3.0, hold: .8, keys: (S0, hd) => [{ t: S0 + 3.0, ov: 1, push: 1.03 }, { t: S0 + 3.0 + hd, ov: 1, push: 1.0 }] }
