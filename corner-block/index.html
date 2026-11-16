@@ -20079,8 +20079,9 @@ void main(){ vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.0); gl_Positi
       try { if (cam === camera) {
         const lowQ = CFG.quality === 'low', pol = controls.getPolarAngle(), vis = lowQ ? 0 : sm(.6, .78, pol);
         const dx = cam.position.x - controls.target.x, dz = cam.position.z - controls.target.z, dl = Math.hypot(dx, dz) || 1;
-        U.uVis.value = vis; U.uT.value = window.__TV318 ? window.__TV318() : sim.t; camV.set(dx / dl, dz / dl); cardMat.opacity = vis;
-        const sv = vis > .004; towerMesh.visible = sv; bpts.visible = sv; cardMesh.visible = sv;
+        const wide = sm(.62, .75, (cam.right - cam.left) / (cam.top - cam.bottom)), visT = vis * wide;   /* TALLFIX (16 Nov): 1 on desktop and wide frames, 0 on tall phone frames. There the frame's top reaches the far side of the ring and the towers show from below their feet, as dark slabs */
+        U.uVis.value = visT; U.uT.value = window.__TV318 ? window.__TV318() : sim.t; camV.set(dx / dl, dz / dl); cardMat.opacity = visT;
+        const sv = vis > .004, svT = visT > .004; towerMesh.visible = svT; bpts.visible = svT; cardMesh.visible = svT; diag.wide = wide;
       } } finally { if (prev) prev.apply(this, arguments); }
     };
     diag.beacons = beacons.length; diag.towers = towers.length; diag.tris = Math.round(diag.tris);
