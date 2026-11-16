@@ -23264,6 +23264,11 @@ function onResize() {
   else overviewView();
 }
 window.addEventListener('resize', onResize);
+/* RUN367R: this listener is registered at the end of a long load (the module waits for many files before it gets here), so a resize or a maximize DURING the load was never seen:
+   the city stayed in a box of the first window size. Catch up once here, and check again on every frame for a size the events did not report. */
+{ const sz = new THREE.Vector2(), stale = () => { renderer.getSize(sz); return sz.x !== window.innerWidth || sz.y !== window.innerHeight; };
+  if (stale()) onResize();
+  const prev = scene.onAfterRender; let last = 0; scene.onAfterRender = function (r, s, cam) { if (prev) prev.apply(this, arguments); if (cam !== camera) return; const now = performance.now(); if (now - last < 250 && now >= last) return; last = now; if (stale()) onResize(); }; }
 
 window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'f') { overviewView(); return; }
