@@ -19272,8 +19272,8 @@ async function run323aSky() {
     const H = rt ? rt.height : r.getDrawingBufferSize(TW.v2).y, W = rt ? rt.width : r.getDrawingBufferSize(TW.v2).x, ppm = cam.isOrthographicCamera ? H * cam.zoom / (cam.top - cam.bottom) : H / 60;
     TPU.uTpS.value = Math.max(2, .32 * ppm); TPU.uTpB.value = ppm < 8.6 ? 3 : 5; TPU.uTpH.value = H; TPU.uTp.value.set(k, amp * ppm * 2 / W, n % 97, w); return true; };
   /* RUN368A (owner 2026-11-15): the airship is taken out of the sky. It is not drawn for any visitor, and the camera tour has no airship shot. Nothing of it is deleted:
-     ?air=1 shows the teleporting airship again, ?air=in the Run355T airship. */
-  const AIR_OFF = !AIR_IN && TPQ.get('air') !== '1'; AB.off = AIR_OFF;
+     ?air=on (or ?air=1) shows the teleporting airship again, ?air=in the Run355T airship. */
+  const AIR_OFF = !AIR_IN && TPQ.get('air') !== 'on' && TPQ.get('air') !== '1'; AB.off = AIR_OFF;
   if (!AIR_IN) AB.pose = tpPose; AB.out = !AIR_IN; AB.tall = AIR_TALL; AB.tp = { legs: TPL, cycle: TPC, V: TPV, phase: TP0, state: TW };
   root.rotation.order = 'YZX';
   const placeAirship = t => {
