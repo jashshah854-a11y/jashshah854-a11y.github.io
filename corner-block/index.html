@@ -523,6 +523,109 @@ const PHONE352 = (() => {
   } catch (e) { return false; }
 })();
 window.__TIER352__ = PHONE352 ? 'phone' : 'full';
+/* RUN361_CLOSEUP_A_BEGIN: close-up pass 1, part A (light pools and reflections, compiled into the lit shaders).
+   What it adds to every lit material (standard, physical, lambert, phong, toon), with no new shader program, no new define and no change to any material object:
+   (1) LIGHT POOLS. One small 3D picture of the block (a light volume) holds the light that the glowing surfaces (neon tubes, lit signs, lit windows) throw on what is near them.
+       Part B fills it once after the city has loaded. A lit pixel reads it at its own place pushed 1.1 m along its normal and adds that light times its own colour.
+       So a wall or pavement beside a sign takes the sign's colour. It is not a real light: no shadow.
+       REPAIR after gate round 1 (the first version laid a warm veil over close views: it lifted the blacks and fed the bloom). Four rules now keep the light on the surfaces:
+       (a) a floor: light below cuQ361.x adds nothing, so only the pool near a sign shows and the rest of the street keeps today's blacks;
+       (b) a cap: what a pool adds to a surface never passes cuQ361.w, which is under the page's bloom threshold (1.12), so a pool cannot start a glow in the air;
+       (c) a direction test (desktop tier, one more texture read at 0.2 m): light that is strongest AT the surface comes from the surface's own plane (a wall round its own lit window,
+           the pavement beside a rim light) and is turned down; light that grows away from the surface comes from in front and stays;
+       (d) no added gloss on paint: the first version added a little pool light to every standard material's highlight, also on black paint. Now only metal mirrors the pool.
+       Measured on the gate's close views against the page before pass 1 (Modal T4, 14-15 Nov 2026): the first version lifted the dark pixels by 6 brightness levels of 255 and 36% of them by more than 6;
+       with these rules they move by -0.2 to +0.4 levels and 4 to 5% by more than 6 (the pools themselves).
+   (2) REFLECTIONS. Materials that have no reflection picture of their own read one small night-street picture along the mirrored view direction, blurred by their roughness and
+       weighted by their own specular colour, so metal picks up the neon band and matt paint does not change. (Measured 14 Nov 2026: 71% of the standard triangles already carry the page's
+       own night picture; this reaches the other 29%: lamp posts, pipes, fire escapes, rails, car glass and trim. Metal near a sign also mirrors the pool light, in every material.)
+   Both are scaled by one shared vec4 (cuP361: x pools, y reflections, z extra share for surfaces that face up); with both at 0 the added code is skipped. cuQ361: x floor, y width of the rise above the floor, z strength of the direction test, w cap. The uniforms sit in ShaderLib, so three hands them to every
+   material program; the values are shared objects (an array and a Float32Array are not cloned by UniformsUtils.clone), so part B drives every material from one place.
+   ROUND 2 (after the blind round on the repair): the pools are OFF unless the address names them (?cu=pools,sheen,ao,aa,steam). Two blind rounds read their light on walls as a veil;
+   the second one named the wall beside a sign column (+8.5 brightness levels against the page before pass 1, measured with the steam off). With the pools off no light bake runs after load.
+   This block must run before the first shader is compiled. Switches: ?cu=0 (everything of pass 1 off: the page is then the page before this run), ?cu=pools,sheen,ao,aa,steam (only the named parts).
+   State and numbers: window.__CU361__. */
+const CU361 = (() => {
+  const C = window.__CU361__ = { on: true, pools: false, sheen: true, ao: true, aa: true, steam: true, tier: PHONE352 ? 'phone' : 'full', error: null, diag: {},
+    poolGain: 2.2, poolWide: .3, poolFloor: .12, poolRise: .30, poolDir: 1.6, poolCap: .35, poolUp: .9, sheenGain: 2.0, aoGain: .8, glowK: 1, P: new Float32Array(4), Q: new Float32Array(4),
+    bp: { rCore: 1, rTail: 3, tailMix: 1.3, sat: 1.3, pct: .992, ref: 0 } };   // bake numbers: box radii in cells (core, tail), weight of the tail, colour boost, percentile that sets the scale (or a pinned ref)
+  try {
+    const KEYS = ['pools', 'sheen', 'ao', 'aa', 'steam'], v = new URLSearchParams(location.search).get('cu');
+    if (v === '0') { C.on = false; for (const k of KEYS) C[k] = false; return C; }
+    if (v && v !== '1') { const s = new Set(v.split(',')); for (const k of KEYS) C[k] = s.has(k); }
+    C.poolDirOn = !PHONE352;   // the direction test costs one more texture read: desktop tier only
+    if (PHONE352) { C.ao = false; C.aa = false; C.sheen = false; }   // phone tier: no extra full-screen passes (it already draws at 2x and has no room for them), and one added texture read a pixel, not two
+    if (!C.pools && !C.sheen) return C;
+    // the light volume: x and z in half-metre cells over the block and its edge, y in 1.4 m slabs from under the plinth to above the crown
+    const N = PHONE352 ? [112, 40, 112] : [160, 40, 160], MIN = [-40, -9, -40], SIZE = [80, 56, 80];
+    C.vol = { n: N, min: MIN, size: SIZE, data: new Uint8Array(N[0] * N[1] * N[2] * 4) };
+    const vt = new THREE.Data3DTexture(C.vol.data, N[0], N[1], N[2]);
+    vt.format = THREE.RGBAFormat; vt.type = THREE.UnsignedByteType; vt.minFilter = vt.magFilter = THREE.LinearFilter; vt.wrapS = vt.wrapT = vt.wrapR = THREE.ClampToEdgeWrapping; vt.unpackAlignment = 1; vt.needsUpdate = true;
+    C.volTex = vt;
+    // the reflection picture: night sky above, a band of neon and lit windows round the horizon, the glow of the wet street below. Drawn with its own small generator: the page's seeded random streams are not touched.
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d');
+    { let sd = 361; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+      const sky = g.createLinearGradient(0, 0, 0, 128);
+      sky.addColorStop(0, '#04060d'); sky.addColorStop(.30, '#0a1124'); sky.addColorStop(.47, '#1a1a30'); sky.addColorStop(.50, '#3a2418'); sky.addColorStop(.56, '#241410'); sky.addColorStop(.78, '#120b0c'); sky.addColorStop(1, '#050406');
+      g.fillStyle = sky; g.fillRect(0, 0, 256, 128);
+      const blob = (x, y, rx, ry, col) => { g.save(); g.translate(x, y); g.scale(1, ry / rx); const q = g.createRadialGradient(0, 0, 0, 0, 0, rx); q.addColorStop(0, col); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); };
+      g.globalCompositeOperation = 'lighter';
+      const HUE = ['rgba(255,170,90,.95)', 'rgba(255,60,150,.9)', 'rgba(255,190,110,.9)', 'rgba(70,220,235,.8)', 'rgba(255,90,70,.85)', 'rgba(255,214,160,.9)', 'rgba(255,47,176,.85)', 'rgba(255,166,43,.9)'];
+      for (let i = 0; i < 8; i++) { const x = (i + .5) * 32 + (rnd() - .5) * 14; for (const dx of [-256, 0, 256]) { blob(x + dx, 58 + rnd() * 6, 20 + rnd() * 12, 7 + rnd() * 5, HUE[i]); blob(x + dx, 74 + rnd() * 8, 26, 12, HUE[(i + 3) % 8].replace(/[\d.]+\)$/, '.22)')); } }
+      for (let i = 0; i < 260; i++) { g.globalAlpha = .25 + rnd() * .5; g.fillStyle = ['#ffd9a0', '#ffb070', '#ff58b8', '#9fe8f0'][i & 3]; g.fillRect(rnd() * 256, 30 + rnd() * 30, 1.5, 1.5); }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    const et = new THREE.CanvasTexture(cv); et.colorSpace = THREE.SRGBColorSpace; et.wrapS = THREE.RepeatWrapping; et.wrapT = THREE.ClampToEdgeWrapping; et.minFilter = THREE.LinearMipmapLinearFilter; et.magFilter = THREE.LinearFilter; et.generateMipmaps = true; et.needsUpdate = true;
+    C.envTex = et;
+    for (const k of ['standard', 'physical', 'lambert', 'phong', 'toon']) { const U = THREE.ShaderLib[k].uniforms; U.cuVol361 = { value: [vt] }; U.cuEnv361 = { value: [et] }; U.cuP361 = { value: C.P }; U.cuQ361 = { value: C.Q }; }
+    const f = x => (+x).toFixed(5), SC = THREE.ShaderChunk;
+    C.chunk0 = { pars: SC.lights_pars_begin, end: SC.lights_fragment_end };
+    SC.lights_pars_begin = SC.lights_pars_begin + `
+uniform mediump sampler3D cuVol361[ 1 ];
+uniform sampler2D cuEnv361[ 1 ];
+uniform vec4 cuP361;
+uniform vec4 cuQ361;
+`;
+    SC.lights_fragment_end = `
+if ( cuP361.x + cuP361.y > 0.0 ) {
+	mat3 cuV = mat3( viewMatrix );
+	${C.pools ? `if ( cuP361.x > 0.0 ) {
+		vec3 cuW = ( - vViewPosition - viewMatrix[ 3 ].xyz ) * cuV;
+		vec3 cuN = normal * cuV;
+		vec3 cuB = ( cuW - vec3( ${f(MIN[0])}, ${f(MIN[1])}, ${f(MIN[2])} ) ) * vec3( ${f(1 / SIZE[0])}, ${f(1 / SIZE[1])}, ${f(1 / SIZE[2])} );
+		vec3 cuS = cuN * vec3( ${f(1 / SIZE[0])}, ${f(1 / SIZE[1])}, ${f(1 / SIZE[2])} );
+		vec3 cuL = texture( cuVol361[ 0 ], cuB + cuS * 1.1 ).rgb;
+		cuL *= cuL;
+		float cuM = max( cuL.r, max( cuL.g, cuL.b ) );
+		if ( cuM > cuQ361.x ) {
+			float cuK = smoothstep( cuQ361.x, cuQ361.x + cuQ361.y, cuM );   // the floor: far from a sign nothing is added
+			${C.poolDirOn ? `vec3 cuL0 = texture( cuVol361[ 0 ], cuB + cuS * 0.2 ).rgb;
+			float cuM0 = max( cuL0.r, max( cuL0.g, cuL0.b ) ); cuM0 *= cuM0;
+			cuK *= clamp( 0.5 + cuQ361.z * ( cuM - cuM0 ) / ( cuM + cuM0 + 0.002 ), 0.0, 1.0 );   // the direction test: light from the surface's own plane is turned down` : 'cuK *= 0.5;   // phone tier: no direction test (it would cost a second texture read), so the pools run at the strength the test gives a surface that is neither in front of a light nor behind it'}
+			cuL *= cuP361.x * cuK * ( 1.0 + cuP361.z * max( cuN.y, 0.0 ) );   // the ground is dark paint: it takes a little more, so a pool reads on the pavement
+			vec3 cuA = cuL * material.diffuseColor;
+			#ifdef STANDARD
+				cuA += cuL * max( material.specularColor - vec3( 0.04 ), vec3( 0.0 ) ) * ( 0.9 - 0.5 * material.roughness );   // metal has no paint colour: it mirrors the pool
+			#endif
+			cuA /= 1.0 + max( cuA.r, max( cuA.g, cuA.b ) ) / cuQ361.w;   // the cap: a pool stays on the surface, under the bloom threshold
+			reflectedLight.directDiffuse += cuA;
+		}
+	}` : ''}
+	${C.sheen ? `#if defined( STANDARD ) && ! defined( USE_ENVMAP )
+	if ( cuP361.y > 0.0 ) {
+		vec3 cuR = reflect( - geometryViewDir, normal ) * cuV;
+		vec2 cuE = vec2( atan( cuR.z, cuR.x ) * 0.15915494 + 0.5, asin( clamp( cuR.y, - 1.0, 1.0 ) ) * 0.31830989 + 0.5 );
+		vec3 cuS = textureLod( cuEnv361[ 0 ], cuE, material.roughness * 6.0 ).rgb;
+		float cuF = pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 5.0 );
+		reflectedLight.indirectSpecular += cuS * ( material.specularColor + ( vec3( material.specularF90 ) - material.specularColor ) * cuF ) * ( cuP361.y * ( 1.0 - 0.8 * material.roughness ) );
+	}
+	#endif` : ''}
+}
+` + SC.lights_fragment_end;
+    C.diag.chunks = true;
+  } catch (e) { C.error = 'A: ' + String(e && e.message || e); C.pools = C.sheen = false; if (C.chunk0) { THREE.ShaderChunk.lights_pars_begin = C.chunk0.pars; THREE.ShaderChunk.lights_fragment_end = C.chunk0.end; } console.error('[cu361]', e); }
+  return C;
+})();
+/* RUN361_CLOSEUP_A_END */
 const NOCAP352 = new WeakSet();   // canvases the page reads back or draws into through texture.image (none today: the backdrop canvases are 1024 px)
 const CK352 = PHONE352 ? .5 : 1;   // creation-time scale of the biggest runtime canvases: they are made at CK352 x their logical size and drawn through ctx.scale(CK352, CK352)
 const PHK352 = im => (PHONE352 && im && im.width) ? im.width / 1024 : 1;   // pixel-rect scale for the 1024 px wide poster, whose phone copy is smaller
@@ -9259,7 +9362,7 @@ function run74Steam(plan, alpha) {
       }`,
     fragmentShader: `
       uniform float uTime; uniform float uAlpha; varying vec2 vUv; varying float vSeed;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float h(vec2 p){ ${CU361.steam ? 'ivec2 q361 = ivec2(floor(p + 0.5)); uint n361 = (uint(q361.x) * 1597334673u) ^ (uint(q361.y) * 3812015801u); n361 = (n361 ^ (n361 >> 15)) * 2246822519u; n361 ^= n361 >> 13; return float(n361 >> 8) * (1.0 / 16777216.0);' : 'return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);'} }   /* RUN361: the sine hash drew hard blocks on some graphics cards */
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
@@ -19119,7 +19222,7 @@ async function run323aSky() {
   const quad = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ name: 'sky349-flash', uniforms: QU, transparent: true, depthWrite: false, depthTest: true, blending: T.AdditiveBlending,
     vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: ['uniform vec4 uK[5]; uniform float uAsp; uniform float uT; uniform float uSeed; uniform float uGain; uniform float uDeck; uniform float uBroad; uniform vec2 uSrc; varying vec2 vUv;',
-      'float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+      'float h21(vec2 p) { ' + (CU361.steam ? 'ivec2 q361 = ivec2(floor(p + 0.5)); uint n361 = (uint(q361.x) * 1597334673u) ^ (uint(q361.y) * 3812015801u); n361 = (n361 ^ (n361 >> 15)) * 2246822519u; n361 ^= n361 >> 13; return float(n361 >> 8) * (1.0 / 16777216.0);' : 'return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);') + ' }',   /* RUN361: same hash fix as the steam */
       'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
       'float fbm(vec2 p) { float a = .5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.03 + vec2(17.1, 9.7); a *= .5; } return s; }',
       'void main() {',
@@ -19495,7 +19598,7 @@ material.clearcoat = vSurf325.w;
     let sm = null; scene.traverse(o => { if (o.name === 'steam74-plumes') sm = o; });
     const A = 'float t = uTime * 0.32 + vSeed * 40.0;', B = 'float a = smoothstep(0.30, 0.78, d) * edge * rise * uAlpha;';
     const PATCH = fs => fs.replace(A, 'float t = uTime * (0.22 + 0.2 * fract(vSeed * 7.0)) + vSeed * 40.0;')
-      .replace(B, 'float pu = 0.5 + 0.5 * sin(uTime * (0.45 + vSeed * 0.8) + vSeed * 53.0); pu = pu * pu * (3.0 - 2.0 * pu); float a = smoothstep(0.30 - 0.1 * pu, 0.78 - 0.14 * pu, d) * edge * rise * uAlpha * (0.30 + 1.05 * pu);');
+      .replace(B, 'float pu = 0.5 + 0.5 * sin(uTime * (0.45 + vSeed * 0.8) + vSeed * 53.0); pu = pu * pu * (3.0 - 2.0 * pu); float a = smoothstep(' + (CU361.steam ? '0.50' : '0.30') + ' - 0.1 * pu, ' + (CU361.steam ? '0.84' : '0.78') + ' - 0.14 * pu, d) * edge * rise * uAlpha * (0.30 + 1.05 * pu);');   /* RUN361 round 2: wisps, not a veil */
     const canPatch = sm && sm.material.fragmentShader.includes(A) && sm.material.fragmentShader.includes(B);
     if (canPatch) commits.push(() => { sm.material.fragmentShader = PATCH(sm.material.fragmentShader); sm.material.needsUpdate = true; });
     const VENTS = [[24.65, 0.66, -16.1, 1.2, 3.0, 0.13], [24.65, 0.66, 1.7, 1.0, 2.6, 0.57], [24.65, 0.66, 19.5, 1.1, 2.8, 0.81], [-9.97, 0.7, 6.77, 0.9, 2.1, 0.29], [-1.35, 0.7, 6.77, 0.9, 2.0, 0.69], [-7.75, 0.7, 15.2, 0.9, 2.1, 0.93], [0.72, 0.7, 15.2, 0.8, 1.9, 0.41]];
@@ -20139,6 +20242,402 @@ await (async function () {
   } catch (e) { window.__POST345P__ = { on: false, error: String(e && e.message || e), set() {} }; console.error('[post345p]', e); }
 })();
 /* RUN345P_POST_END */
+
+
+
+
+
+
+
+/* RUN361_CLOSEUP_B_BEGIN: close-up pass 1, part B (see part A at the top of the module for the shader side and the switches).
+   (1) BAKE of the light volume, once, after the city has loaded and its geometry count has been still for 24 frames. Every glowing triangle of a part that does not move (emissive standard
+       materials, unlit picture materials; not see-through or additive ones, not vehicles, people or other movers) drops its light (colour x area) into the cell in front of it. The colour of a
+       sign picture is read from the picture at the triangle's own UVs. The volume is then blurred twice (a tight core of about 0.7 m and a tail of about 1.9 m), scaled to its own 99.2nd percentile and stored. It runs in slices of about 6 ms a frame; the light volume is sent to the graphics card once, at the end.
+   (2) CONTACT SHADOWS, desktop tier only: ambient shadowing from the scene's own depth (no second draw of the city), at half size, blurred once, and multiplied into the picture inside the
+       page's one output draw (the Post345 shader). It fades in between 1.7x and 2.8x zoom and is off below (Overview and District), where the depth copy is off too: the wide views pay nothing.
+   (3) EDGE PASS, desktop tier only, from 1.75x zoom, and only where the page draws at less than 1.5 device pixels per CSS pixel: the finished picture goes through SMAA before it reaches the canvas.
+   (4) The round glow sprites of Run68 keep today's strength (glowK 1). The first version turned them down to 60%; the repaired pools are local, so the sprites are needed again.
+   REPAIR after gate round 1: the contact shadows are tighter and lighter (radius 0.8 m, strength 0.8); the rim lights of the plinth no longer feed the pools (they laid a yellow glow on the pavement behind the fence and on the plinth's black band),
+   and the frame driver hands the floor, cap and direction numbers of part A to the shaders.
+   Quality low switches (2) and (3) and the reflections off. Nothing here calls Math.random or changes the simulation. */
+(function () {
+  const C = CU361; if (!C.on) return;
+  const D = C.diag, T = THREE;
+  const sstep = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  try {
+    const P345 = window.__POST345P__ || {};
+    // ---------------------------------------------------------------- (4) glow sprites
+    if (C.pools) { let n = 0; scene.traverse(o => { if (o.isMesh && /^neon68-spill-/.test(o.name) && o.material && !o.material.userData.cu361) { o.material.userData.cu361 = o.material.opacity; o.material.opacity *= C.glowK; n++; } }); D.glowDimmed = n; }
+
+    // ---------------------------------------------------------------- (1) bake
+    const MOVER = /(^signal-)|(^|[^a-z])(car|vehicle|traffic|train|tram|monorail|airship|blimp|drone|crane|elevator|lift|pod|sweeper|dragon|boat|bus|taxi|bike|heli|hover|fan|rotor|rain|steam|mist|spill|glow|halo|flare|beam|searchlight|holo|backdrop|star|moon|cloud|puddle|ripple|splash|spark|firework|bird|cat|robot)s?([^a-z]|$)/i;   // parts that move, flicker or are light effects themselves: they do not feed the baked pools
+    const RIM = /plinth[^ ]*led|b166-led/i;   // edge lights of the plinth: a line of light on a black wall, not a lamp for the street
+    const radiance = m => {
+      if (!m || m.visible === false) return null;
+      if (m.blending === T.AdditiveBlending || m.depthWrite === false || (m.transparent && m.opacity < .6)) return null;
+      if (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) {
+        const e = m.emissive, k = m.emissiveIntensity === undefined ? 1 : m.emissiveIntensity; if (!e) return null;
+        const r = e.r * k, g = e.g * k, b = e.b * k; if (Math.max(r, g, b) < .08) return null;
+        return { r, g, b, map: m.emissiveMap || null, vc: false };
+      }
+      if (m.isMeshBasicMaterial) {
+        const c = m.color; if (!m.map && !m.vertexColors && Math.max(c.r, c.g, c.b) < .25) return null;
+        return { r: c.r, g: c.g, b: c.b, map: m.map || null, vc: !!m.vertexColors };
+      }
+      return null;
+    };
+    // the glowing parts that are drawn now. The frame driver bakes again only when the number of meshes in the scene has changed since the bake (parts that arrive late);
+    // it does not look at the glow state, because the page's traffic lights switch their glow on and off
+    const scan = () => { const list = [];
+      scene.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material]; let any = false; for (const m of mats) if (radiance(m)) { any = true; break; } if (!any) return;
+        let mover = '', shown = true; for (let p = o; p; p = p.parent) { if (!p.visible) shown = false; if (!mover && p.name && MOVER.test(p.name)) mover = p.name; }
+        if (!mover && (RIM.test(o.name || '') || mats.some(m => m && RIM.test(m.name || '')))) mover = 'rim light, left out';
+        if (!mover && o.isSkinnedMesh) mover = 'skinned'; if (!mover && o.isInstancedMesh && o.instanceMatrix && o.instanceMatrix.usage === T.DynamicDrawUsage) mover = 'dynamic instances'; if (!mover && o.isBatchedMesh) mover = 'batched';
+        if (shown) list.push({ o, mats, mover }); });
+      return { list }; };
+    const countMeshes = () => { let n = 0; scene.traverse(o => { if (o.isMesh) n++; }); return n; };
+    let bakedMeshes = 0;
+    function* bakeGen() {
+      const t00 = performance.now(), V = C.vol, NX = V.n[0], NY = V.n[1], NZ = V.n[2], x0 = V.min[0], y0 = V.min[1], z0 = V.min[2], kx = NX / V.size[0], ky = NY / V.size[1], kz = NZ / V.size[2];
+      const NV = NX * NY * NZ, E = new Float32Array(NV * 3), st = { emitters: 0, tris: 0, skippedMovers: 0, skippedBig: 0, texRead: 0, samples: 0 };
+      const census = [], S = scan(); st.glowing = S.list.length; bakedMeshes = countMeshes();
+      // picture colours: every picture of a glowing part is drawn into one target, 64 px each, and all are read back in one go (works for canvases, pictures and compressed textures alike)
+      const texCell = new Map(), texs = [], CELL = 64;
+      for (const it of S.list) { if (it.mover) continue; it.rads = it.mats.map(radiance); for (const R of it.rads) if (R && R.map) { const key = R.map.source ? R.map.source.uuid : R.map.uuid; if (!texCell.has(key)) { texCell.set(key, texs.length); texs.push(R.map); } } }
+      const cols = Math.max(1, Math.ceil(Math.sqrt(texs.length))); let atlas = null; const AW = cols * CELL;
+      if (texs.length) { try {
+        const rowsN = Math.ceil(texs.length / cols), rt = new T.WebGLRenderTarget(AW, rowsN * CELL, { depthBuffer: false }), qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), qm = new T.MeshBasicMaterial({ toneMapped: false, fog: false }), qg = new T.PlaneGeometry(2, 2), q = new T.Mesh(qg, qm);
+        q.frustumCulled = false; qs.add(q); rt.scissorTest = true;
+        for (let i = 0; i < texs.length; i++) { const tex = texs[i], prevRT = renderer.getRenderTarget(), prevAuto = tex.matrixAutoUpdate, prevM = tex.matrix.clone(); tex.matrixAutoUpdate = false; tex.matrix.identity(); qm.map = tex;
+          rt.viewport.set((i % cols) * CELL, Math.floor(i / cols) * CELL, CELL, CELL); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); renderer.render(qs, qc);
+          renderer.setRenderTarget(prevRT); tex.matrix.copy(prevM); tex.matrixAutoUpdate = prevAuto; if (i % 12 === 11) yield; }
+        yield;
+        atlas = new Uint8Array(AW * rowsN * CELL * 4); renderer.readRenderTargetPixels(rt, 0, 0, AW, rowsN * CELL, atlas);
+        qm.map = null; rt.dispose(); qm.dispose(); qg.dispose(); st.texRead = texs.length;
+      } catch (e) { atlas = null; st.texError = String(e && e.message || e); } }
+      yield;
+      const M = new T.Matrix4(), IM = new T.Matrix4(), e = M.elements, uvM = new T.Matrix3();
+      const A = [0, 0, 0], B = [0, 0, 0], Cc = [0, 0, 0];
+      let budget = 0;
+      for (const it of S.list) {
+        const o = it.o, mats = it.mats, g = o.geometry, pos = g.attributes.position, idx = g.index, total = idx ? idx.count : pos.count;
+        if (it.mover) { st.skippedMovers++; census.push([o.name || (o.parent && o.parent.name) || '?', 'mover', Math.round(total / 3), 0, it.mover]); continue; }
+        const rads = it.rads;
+        const groups = (Array.isArray(o.material) && g.groups.length) ? g.groups : [{ start: 0, count: total, materialIndex: 0 }];
+        const d0 = g.drawRange.start, d1 = Math.min(total, g.drawRange.start + (isFinite(g.drawRange.count) ? g.drawRange.count : total));
+        const colA = g.attributes.color, inst = o.isInstancedMesh ? o.count : 1; let energy = 0, tris = 0;
+        const w = (i, out) => { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
+        for (let ii = 0; ii < inst; ii++) {
+          M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(ii, IM); M.multiply(IM); }
+          for (const gr of groups) {
+            const R = rads[gr.materialIndex]; if (!R) continue;
+            let px = null, uvA = null, clampS = false, clampT = false, ox = 0, oy = 0;
+            if (R.map && atlas) { const ci = texCell.get(R.map.source ? R.map.source.uuid : R.map.uuid); ox = (ci % cols) * CELL; oy = Math.floor(ci / cols) * CELL; uvA = g.attributes[R.map.channel ? 'uv' + R.map.channel : 'uv']; if (R.map.matrixAutoUpdate) R.map.updateMatrix(); uvM.copy(R.map.matrix); clampS = R.map.wrapS === T.ClampToEdgeWrapping; clampT = R.map.wrapT === T.ClampToEdgeWrapping; px = uvA ? atlas : null; }
+            const um = uvM.elements, s0 = Math.max(gr.start, d0), s1 = Math.min(gr.start + gr.count, d1);
+            for (let t = s0; t + 3 <= s1; t += 3) {
+              const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2;
+              w(ia, A); w(ib, B); w(ic, Cc);
+              const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = Cc[0] - A[0], vy = Cc[1] - A[1], vz = Cc[2] - A[2];
+              let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const n2 = Math.sqrt(nx * nx + ny * ny + nz * nz), area = n2 * .5;
+              if (!(area > 1e-5)) continue; if (area > 150) { st.skippedBig++; continue; }
+              nx /= n2; ny /= n2; nz /= n2; tris++;
+              const ns = Math.min(160, Math.max(1, Math.ceil(area / .22))), wgt = area / ns;
+              for (let k = 0; k < ns; k++) {
+                let u = (.5 + k * .7548776662466927) % 1, v = (.5 + k * .5698402909980532) % 1; if (u + v > 1) { u = 1 - u; v = 1 - v; }
+                let cr = R.r, cg = R.g, cb = R.b;
+                if (px) { const wa = 1 - u - v; let tu = uvA.getX(ia) * wa + uvA.getX(ib) * u + uvA.getX(ic) * v, tv = uvA.getY(ia) * wa + uvA.getY(ib) * u + uvA.getY(ic) * v;
+                  const su = um[0] * tu + um[3] * tv + um[6], sv = um[1] * tu + um[4] * tv + um[7];
+                  tu = clampS ? Math.min(1, Math.max(0, su)) : su - Math.floor(su); tv = clampT ? Math.min(1, Math.max(0, sv)) : sv - Math.floor(sv);
+                  const q = ((oy + Math.min(63, tv * 64 | 0)) * AW + ox + Math.min(63, tu * 64 | 0)) * 4; cr *= px[q] / 255; cg *= px[q + 1] / 255; cb *= px[q + 2] / 255; }
+                if (R.vc && colA) { const wa = 1 - u - v; cr *= colA.getX(ia) * wa + colA.getX(ib) * u + colA.getX(ic) * v; cg *= colA.getY(ia) * wa + colA.getY(ib) * u + colA.getY(ic) * v; cb *= colA.getZ(ia) * wa + colA.getZ(ib) * u + colA.getZ(ic) * v; }
+                const X = ((A[0] + ux * u + vx * v + nx * .35) - x0) * kx | 0, Y = ((A[1] + uy * u + vy * v + ny * .35) - y0) * ky | 0, Z = ((A[2] + uz * u + vz * v + nz * .35) - z0) * kz | 0;
+                if (X < 1 || Y < 1 || Z < 1 || X >= NX - 1 || Y >= NY - 1 || Z >= NZ - 1) continue;
+                const q3 = (X + Y * NX + Z * NX * NY) * 3; E[q3] += cr * wgt; E[q3 + 1] += cg * wgt; E[q3 + 2] += cb * wgt; energy += (cr + cg + cb) * wgt; st.samples++;
+              }
+              if (++budget >= 1500) { budget = 0; yield; }
+            }
+          }
+        }
+        if (tris) { st.emitters++; st.tris += tris; const m0 = mats.find((m, i) => rads[i]); census.push([(o.name || '?') + ' < ' + ((o.parent && o.parent.name) || '?'), (m0.name || m0.type) + (m0.map || m0.emissiveMap ? ' +map' : ''), tris, +energy.toFixed(2)]); }
+      }
+      st.traverseMs = +(performance.now() - t00).toFixed(1); yield;
+      // blur: box passes with a running sum (three passes of a box are close to a Gaussian), along x, z (stride NX*NY) and y (stride NX)
+      const tmp = new Float32Array(NV * 3);
+      const box = (src, dst, n, stride, lines, r, c) => {   // one colour channel; n cells along the axis; "lines" holds the start index of every line
+        const inv = 1 / (2 * r + 1), s3 = stride * 3;
+        for (const base of lines) { let acc = 0; const b3 = base * 3 + c;
+          for (let i = 0; i <= r && i < n; i++) acc += src[b3 + i * s3];
+          for (let i = 0; i < n; i++) { dst[b3 + i * s3] = acc * inv; const add = i + r + 1, sub = i - r; if (add < n) acc += src[b3 + add * s3]; if (sub >= 0) acc -= src[b3 + sub * s3]; } }
+      };
+      const linesX = [], linesY = [], linesZ = [];
+      for (let z = 0; z < NZ; z++) for (let y = 0; y < NY; y++) linesX.push(y * NX + z * NX * NY);
+      for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) linesY.push(x + z * NX * NY);
+      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) linesZ.push(x + y * NX);
+      const sc = NX / 160;   // cell size against the desktop volume
+      const blurXZ = function* (buf, r, passes) { for (let p = 0; p < passes; p++) { for (let c = 0; c < 3; c++) { box(buf, tmp, NX, 1, linesX, r, c); yield; } for (let c = 0; c < 3; c++) { box(tmp, buf, NZ, NX * NY, linesZ, r, c); yield; } } };
+      const blurY = function* (buf, r, passes) { for (let p = 0; p < passes; p++) { for (let c = 0; c < 3; c++) { box(buf, tmp, NY, NX, linesY, r, c); yield; } buf.set(tmp); yield; } };
+      const BP = C.bp;
+      yield* blurXZ(E, Math.max(1, Math.round(BP.rCore * sc)), 3);                // tight core: about 0.7 m
+      { const s = NX * 3; for (let c = 0; c < 3; c++) { for (const base of linesY) { const b3 = base * 3 + c; let prev = 0; for (let i = 0; i < NY; i++) { const cur = E[b3 + i * s], nxt = i + 1 < NY ? E[b3 + (i + 1) * s] : 0; tmp[b3 + i * s] = .25 * prev + .5 * cur + .25 * nxt; prev = cur; } } yield; } E.set(tmp); }
+      yield;
+      const W = new Float32Array(E);
+      yield* blurXZ(W, Math.max(1, Math.round(BP.rTail * sc)), 3);                // wide tail: about 1.9 m
+      yield* blurY(W, 1, 2);
+      // mix core and tail, lift the colour, find the scale, then store v = L / (L + ref) as a square root (soft at the bright end, fine steps at the dark end)
+      const mixT = BP.tailMix, sat = BP.sat, CH = 100000;   // the loops below run in slices of 100,000 cells
+      for (let i0 = 0; i0 < NV; i0 += CH) { const i1 = Math.min(NV, i0 + CH);
+        for (let i = i0; i < i1; i++) { const q = i * 3; let r = E[q] + mixT * W[q], g = E[q + 1] + mixT * W[q + 1], b = E[q + 2] + mixT * W[q + 2]; const l = .2126 * r + .7152 * g + .0722 * b;
+          E[q] = Math.max(0, l + (r - l) * sat); E[q + 1] = Math.max(0, l + (g - l) * sat); E[q + 2] = Math.max(0, l + (b - l) * sat); }
+        yield; }
+      let ref = BP.ref * (160 / NX) * (160 / NX);   // a pinned scale is given for the desktop cell size
+      { const H = new Uint32Array(400); let cnt = 0;
+        for (let i0 = 0; i0 < NV; i0 += CH) { const i1 = Math.min(NV, i0 + CH);
+          for (let i = i0; i < i1; i++) { const q = i * 3, m = Math.max(E[q], E[q + 1], E[q + 2]); if (m > 1e-5) { H[Math.min(399, Math.max(0, Math.floor((Math.log10(m) + 6) * 50)))]++; cnt++; } }
+          yield; }
+        let acc = 0, bin = 399; const want = cnt * BP.pct; for (let i = 0; i < 400; i++) { acc += H[i]; if (acc >= want) { bin = i; break; } }
+        st.pctRef = +Math.pow(10, bin / 50 - 6).toPrecision(4); st.litCells = cnt; if (!(ref > 0)) ref = st.pctRef || 1; }
+      const out = V.data;
+      for (let z = 0; z < NZ; z++) { for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = x + y * NX + z * NX * NY, q = i * 3, o4 = i * 4;
+          const edge = (x === 0 || y === 0 || z === 0 || x === NX - 1 || y === NY - 1 || z === NZ - 1) ? 0 : 255;
+          out[o4] = Math.round(edge * Math.sqrt(E[q] / (E[q] + ref))); out[o4 + 1] = Math.round(edge * Math.sqrt(E[q + 1] / (E[q + 1] + ref))); out[o4 + 2] = Math.round(edge * Math.sqrt(E[q + 2] / (E[q + 2] + ref))); out[o4 + 3] = 255; }
+        if (z % 12 === 11) yield; }
+      yield;
+      C.volTex.needsUpdate = true;
+      st.ref = ref; st.ms = +(performance.now() - t00).toFixed(1);
+      census.sort((a, b) => b[3] - a[3]); D.bake = st; D.emitters = census.slice(0, 80); D.movers = census.filter(c => c[1] === 'mover').slice(0, 90); D.baked = (D.baked || 0) + 1;
+    }
+    // a top-down picture of the volume (brightest cell of every column), for checks: window.__CU361__.mapURL()
+    C.mapURL = (y0, y1) => { const V = C.vol, NX = V.n[0], NY = V.n[1], NZ = V.n[2], cv = document.createElement('canvas'); cv.width = NX; cv.height = NZ; const g = cv.getContext('2d'), im = g.createImageData(NX, NZ);
+      const a = Math.max(0, y0 === undefined ? 0 : Math.floor((y0 - V.min[1]) / V.size[1] * NY)), b = Math.min(NY, y1 === undefined ? NY : Math.ceil((y1 - V.min[1]) / V.size[1] * NY));
+      for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) { let r = 0, gg = 0, bb = 0; for (let y = a; y < b; y++) { const q = (x + y * NX + z * NX * NY) * 4; r = Math.max(r, V.data[q]); gg = Math.max(gg, V.data[q + 1]); bb = Math.max(bb, V.data[q + 2]); } const o = (x + z * NX) * 4; im.data[o] = r; im.data[o + 1] = gg; im.data[o + 2] = bb; im.data[o + 3] = 255; }
+      g.putImageData(im, 0, 0); return cv.toDataURL('image/png'); };
+
+    // ---------------------------------------------------------------- (2) contact shadows and (3) edge pass: desktop tier, on the page's fused output draw
+    const out = P345.output, fm = P345.fusedMaterial; let aoRun = null, aaRun = null;
+    const rts = composer ? [composer.renderTarget1, composer.renderTarget2] : [];
+    if (C.ao && composer && P345.on && fm && out) {
+      const FIRST = 'vec4 c = texture(tDiffuse, vUv);', UNI = 'uniform sampler2D tBloom;';
+      if (fm.fragmentShader.split(FIRST).length === 2 && fm.fragmentShader.indexOf(UNI) >= 0) {
+        fm.fragmentShader = fm.fragmentShader.replace(UNI, 'uniform sampler2D tCuAO; uniform float uCuAO; ' + UNI)
+          .replace(FIRST, FIRST + ' if (uCuAO > 0.0) { float a361 = texture(tCuAO, vUv).r; if (uCuAO > 1.5) { c.rgb = vec3(a361 * 0.6); } else { a361 = mix(a361, 1.0, smoothstep(0.3, 1.0, max(c.r, max(c.g, c.b)))); c.rgb *= mix(1.0, a361, uCuAO); } }');   // lit rooms, signs and other bright pixels keep their light; uCuAO 2 shows the shadow layer alone (checks)
+        fm.uniforms.tCuAO = { value: null }; fm.uniforms.uCuAO = { value: 0 }; fm.needsUpdate = true; D.aoShader = true;
+        import('three/addons/postprocessing/GTAOPass.js').then(({ GTAOPass }) => {
+          if (!P345.on) { D.ao = 'post chain fell back, contact shadows off'; return; }
+          const g = new GTAOPass(scene, camera, 8, 8); g.normalRenderTarget.dispose(); g.pdRenderTarget.dispose();
+          for (const rt of rts) { if (rt.depthTexture) continue; const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }   // the scene targets keep a depth copy that the shadow pass can read
+          g.setGBuffer(rts[0].depthTexture);   // normals are rebuilt from depth: nothing is drawn a second time
+          g.updateGtaoMaterial({ radius: .8, distanceExponent: 1.2, thickness: 1.0, distanceFallOff: 1, scale: 1.8, samples: 12, screenSpaceRadius: false });   // REPAIR: was radius 1.3 m, scale 2.6. With the veil gone that darkened whole shop fronts (mid tones 4 to 8 levels down); now it stays at the contacts
+          const blurRT = new T.WebGLRenderTarget(8, 8, { depthBuffer: false });
+          const blurM = new T.ShaderMaterial({ name: 'cu361-ao-blur', depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: { tAO: { value: null }, tDepth: { value: null }, res: { value: new T.Vector2(8, 8) }, zk: { value: 1 } },
+            vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: 'uniform sampler2D tAO; uniform sampler2D tDepth; uniform vec2 res; uniform float zk; varying vec2 vUv; void main() { float d0 = texture2D(tDepth, vUv).x, s = 0.0, w = 0.0; for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 u = vUv + (vec2(float(x), float(y)) + 0.5) / res; float dz = (texture2D(tDepth, u).x - d0) * zk; float k = 1.0 / (1.0 + dz * dz); s += texture2D(tAO, u).r * k; w += k; } gl_FragColor = vec4(vec3(s / w), 1.0); }' });
+          const pass = { isPass: true, enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {},
+            render(r, writeBuffer, readBuffer) {
+              fm.uniforms.uCuAO.value = 0; const k = C.aoK || 0, dt = readBuffer.depthTexture;
+              if (!(k > 0) || !dt || !P345.on || readBuffer.resolveDepthBuffer !== true) return;
+              const w = Math.max(2, Math.round(readBuffer.width * .5)), h = Math.max(2, Math.round(readBuffer.height * .5)), U = g.gtaoMaterial.uniforms;
+              if (g.gtaoRenderTarget.width !== w || g.gtaoRenderTarget.height !== h) { g.gtaoRenderTarget.setSize(w, h); blurRT.setSize(w, h); U.resolution.value.set(w, h); blurM.uniforms.res.value.set(w, h); }
+              U.tDepth.value = dt; U.cameraNear.value = camera.near; U.cameraFar.value = camera.far; U.cameraProjectionMatrix.value.copy(camera.projectionMatrix); U.cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse); U.cameraWorldMatrix.value.copy(camera.matrixWorld);
+              g.renderPass(r, g.gtaoMaterial, g.gtaoRenderTarget, 0xffffff, 1.0);
+              blurM.uniforms.tAO.value = g.gtaoRenderTarget.texture; blurM.uniforms.tDepth.value = dt; blurM.uniforms.zk.value = (camera.far - camera.near) * 2.5;
+              g.renderPass(r, blurM, blurRT, 0xffffff, 1.0);
+              fm.uniforms.tCuAO.value = blurRT.texture; fm.uniforms.uCuAO.value = C.aoDebug ? 2 : Math.min(1, k);
+            } };
+          composer.passes.splice(1, 0, pass); aoRun = pass; C.aoPass = pass; C.gtao = g; D.ao = 'on';
+        }).catch(e => { D.ao = 'failed: ' + String(e && e.message || e); console.warn('[cu361] contact shadows off', e); });
+      } else D.ao = 'output shader not as expected';
+    } else if (C.ao) D.ao = 'no fused post chain';
+    if (C.aa && !(composer && out)) D.aa = 'no fused post chain';
+    if (C.aa && composer && out) {
+      import('three/addons/postprocessing/SMAAPass.js').then(({ SMAAPass }) => {
+        const smaa = new SMAAPass(8, 8), ldr = new T.WebGLRenderTarget(8, 8, { depthBuffer: false }), o1 = out.render;
+        out.render = function (r, writeBuffer, readBuffer, dt, mask) {
+          if (!C.aaOn || this.renderToScreen !== true) return o1.call(this, r, writeBuffer, readBuffer, dt, mask);
+          const w = readBuffer.width, h = readBuffer.height; if (ldr.width !== w || ldr.height !== h) { ldr.setSize(w, h); smaa.setSize(w, h); }
+          this.renderToScreen = false; try { o1.call(this, r, ldr, readBuffer, dt, mask); } finally { this.renderToScreen = true; }
+          smaa.renderToScreen = true; smaa.render(r, null, ldr, dt, mask);
+        };
+        aaRun = smaa; D.aa = 'on';
+      }).catch(e => { D.aa = 'failed: ' + String(e && e.message || e); console.warn('[cu361] edge pass off', e); });
+    }
+
+    // ---------------------------------------------------------------- frame driver (runs before every composer render)
+    let geoN = -1, stable = 0, gen = null, bakes = 0, fade = 0, tBaked = 0, tick = 0, aaZ = false;
+    C.frame = () => {
+      const z = camera.zoom, low = CFG.quality === 'low';
+      if (C.pools && window.__CORNER_BLOCK_READY__) {
+        const n = renderer.info.memory.geometries; if (n === geoN) stable++; else { geoN = n; stable = 0; }
+        if (!gen && bakes === 0 && stable >= 24) { gen = bakeGen(); bakes++; }                                  // the first bake: the city has loaded and has been still for 24 frames
+        else if (!gen && D.baked && bakes < 3 && (++tick % 120) === 0 && Date.now() - tBaked < 60000 && Math.abs(countMeshes() - bakedMeshes) >= 8) { gen = bakeGen(); bakes++; }   // parts that arrive late: at most two more bakes, in the first minute
+        if (gen) { const t0 = performance.now(); let r; do { r = gen.next(); } while (!r.done && performance.now() - t0 < 6); if (r.done) { gen = null; if (!tBaked) tBaked = Date.now(); } }
+        if (D.baked && fade < 1) fade = Math.min(1, fade + 1 / 36);
+      }
+      C.P[0] = C.pools ? C.poolGain * fade * (C.poolWide + (1 - C.poolWide) * sstep(1.0, 3.2, z)) : 0;   // wide views keep today's contrast: the pools run at 30% there and reach full strength at 3.2x
+      C.P[1] = (C.sheen && !low) ? C.sheenGain * (.45 + .55 * sstep(1.2, 3.0, z)) : 0;
+      C.P[2] = C.poolUp; C.Q[0] = C.poolFloor; C.Q[1] = Math.max(.01, C.poolRise); C.Q[2] = C.poolDir; C.Q[3] = Math.max(.02, C.poolCap);
+      C.aoK = (aoRun && !low && !C.aoHold) ? C.aoGain * sstep(1.7, 2.8, z) : 0;
+      if (z >= 1.75) aaZ = true; else if (z <= 1.65) aaZ = false;                                                // the edge pass runs in close views only: the wide views cost what they cost today
+      C.aaOn = !!(aaRun && !low && aaZ && !C.aaOff && renderer.getPixelRatio() < 1.5);
+      if (aoRun) { const need = C.aoK > 0 || !!(window.__LENS362__ && window.__LENS362__.need); for (const rt of rts) rt.resolveDepthBuffer = need || !P345.noDepthResolve; }
+      D.ready = !!((!C.pools || (D.baked && fade >= 1 && !gen)) && (!C.ao || D.ao) && (!C.aa || D.aa));
+    };
+    C.rebake = () => { if (!gen) gen = bakeGen(); };   // checks and tuning
+    if (composer) { const r0 = composer.render; composer.render = function (dt) { try { C.frame(); } catch (e) { C.error = 'frame: ' + String(e && e.message || e); C.frame = () => {}; C.P[0] = C.P[1] = 0; C.aoK = 0; C.aaOn = false; console.error('[cu361]', e); } return r0.call(this, dt); }; }
+    else { const loop = () => { try { C.frame(); } catch (e) { C.frame = () => {}; } requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  } catch (e) { C.error = 'B: ' + String(e && e.message || e); C.P[0] = C.P[1] = 0; console.error('[cu361]', e); }
+})();
+/* RUN361_CLOSEUP_B_END */
+/* RUN362_LENS_BEGIN: close-range optics. A PROPOSAL for Jash to judge on stills; it is not part of close-up pass 1 and it is off unless the address carries ?lens=1 or ?lens=2.
+   Why: the blind reviewer of gate round 1 named optics as the largest gap to the "physical miniature" target: that picture reads as a camera looking at a model (shallow depth of field
+   on the hero shop front, a lens, faint grain), the page reads as a game view.
+   What ?lens=1 adds, desktop tier only, fading in between 3x and 4.5x zoom (below 3x nothing runs and nothing is drawn differently; the Overview and District are untouched):
+   (1) DEPTH OF FIELD, between the scene draw and the bloom. LENS V2 (15 Nov 2026, after two blind rounds that both named one gap: the blur followed a mask or the place on the
+       screen, not distance). The blur radius of a pixel now comes from one thing only: how far that pixel lies in front of or behind the focus plane (the plane through the thing at
+       the centre of the picture, or L.focus). Everything at the subject's depth is equally sharp, wherever it stands in the picture.
+       (a) The curve is a real lens's: radius = aperture x distance / (focus distance + distance) behind the plane, and aperture x distance / (focus distance - distance) in front of
+           it, times distance / (distance + L.zone). That last factor is the depth of field: close to the plane the blur starts flat, so the whole subject is sharp. The curve has no
+           knee: a thing a little behind the subject is a little soft, the far background is strongly soft.
+       (b) The blur is a scatter-as-gather over 160 taps on a spiral. A tap counts where its own blur disc reaches the pixel. What lies behind a sharp thing does not bleed over it; a
+           blurred thing in front spreads over what is behind it. So a sharp object in front of a blurred background keeps a clean edge, as in a photograph.
+       (c) The largest radii are sizes on the focus plane (L.maxM behind it, L.nearM in front), not screen pixels, so they shrink with the zoom as on a lens. In front the limit is small:
+           a rail is soft and lettering there stays readable.
+       ROUND 2 of v2: same method, gentler numbers (aperture .26 from .55, lens focus distance 40 m from 26, sharp zone 8 m from 6).
+       It works on the unclipped light values, so lamps out of focus open into discs. The bloom and the output draw then read the blurred picture.
+       The contact shadows of pass 1 are multiplied in before the blur, so they blur with the picture.
+   (2) VIGNETTE and GRAIN, inside the page's one output draw (two lines at its end): corners a little darker, a faint grain that moves 24 times a second.
+   ?lens=2 adds (3) A LENS IN PLACE OF THE PARALLEL VIEW: for the draw only, the camera is moved in along its own line of sight and given a perspective projection that shows the focus plane at
+       the same size. The page's own camera object, its controls and its labels still think in the parallel view, so labels and picking do not match the picture: stills only.
+       KNOWN FAULT of ?lens=2 (seen 15 Nov 2026 at the KURO stand): the wet-road mirror does not follow the lens and lays a smeared reflection over the street. Not fixed: it is an experiment.
+   Needs the fused post chain (RUN345P). Quality low switches it off. State and numbers: window.__LENS362__. */
+(function () {
+  const L = window.__LENS362__ = { on: false, mode: 0, need: false, active: false, error: null, k: 0,
+    z0: 3.0, z1: 4.5,      // fades in between these zoom levels
+    ap: .26,               // aperture: the blur radius, in metres on the focus plane, that a thing infinitely far behind it would get (round 1 of v2: .55, read as far stronger than the target)
+    F: 40,                 // focus distance of the lens in metres (not the page camera's distance): far behind the sharp zone the blur reaches half of ap at this distance (was 26)
+    zone: 8,               // the sharp zone: within about half of this many metres of the focus plane the blur stays under 1 pixel at 8x, so the subject and its close neighbours are sharp (was 6)
+    auto: true,            // focus on what stands at the centre of the picture (the second-nearest of five depth readings there, so one thin post cannot take the focus); false = the plane through the point the camera orbits
+    maxM: .095,            // largest blur radius behind the focus plane, in metres on the focus plane: 7.6 pixels at 8x and 4.75 at 5x on a 1080-line picture, so a sign in the background stays recognisable
+    nearM: .042,           // largest blur radius in front of it: 3.4 pixels at 8x and 2.1 at 5x, so a rail in front is soft and one plinth face does not show two sharpness levels
+    nearK: 1.5,            // the near side rises this much faster than the lens curve (the views with little depth behind the subject get their gradient from the front)
+    debug: 0,              // 1 = draw the blur radius in place of the picture (checks)
+    vig: .26, grain: .035, // corner darkening; grain, as a share of full brightness
+    fov: 16,               // ?lens=2: angle of the lens in degrees
+    focus: null };         // a world point [x, y, z] to focus on (switches auto off); null = auto, or the point the camera orbits
+  try {
+    const v = new URLSearchParams(location.search).get('lens');
+    if (!v || v === '0' || PHONE352) return;
+    const P345 = window.__POST345P__ || {}, fm = P345.fusedMaterial, out = P345.output, bloom = P345.bloom, T = THREE;
+    if (!composer || !P345.on || !fm || !out || !bloom || composer.passes.indexOf(bloom) < 1) { L.error = 'no fused post chain'; return; }
+    const fs = fm.fragmentShader, iEnd = fs.lastIndexOf('}'), UNI = 'uniform sampler2D tBloom;';
+    if (iEnd < 0 || fs.split(UNI).length !== 2) { L.error = 'output shader not as expected'; return; }
+    L.mode = v === '2' ? 2 : 1;
+    const sstep = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    // (2) vignette and grain at the end of the output draw (after tone mapping and the sRGB step, so the grain has the same size in dark and bright parts)
+    fm.fragmentShader = fs.slice(0, iEnd).replace(UNI, 'uniform vec4 uLens362; ' + UNI) + `
+	if ( uLens362.x + uLens362.y > 0.0 ) {
+		float v362 = smoothstep( 0.38, 1.3, length( ( vUv - 0.5 ) * vec2( uLens362.w, 1.0 ) ) * 1.25 );
+		gl_FragColor.rgb *= 1.0 - uLens362.x * v362;
+		highp uvec2 p362 = uvec2( gl_FragCoord.xy ) + uvec2( uint( uLens362.z ) * 7919u, uint( uLens362.z ) * 104729u );
+		highp uint n362 = ( p362.x * 1597334673u ) ^ ( p362.y * 3812015801u ); n362 = ( n362 ^ ( n362 >> 15 ) ) * 2246822519u; n362 ^= n362 >> 13;
+		highp uint m362 = n362 * 747796405u + 2891336453u; m362 = ( m362 ^ ( m362 >> 16 ) ) * 2246822519u; m362 ^= m362 >> 13;
+		highp float g362 = ( float( n362 >> 8 ) + float( m362 >> 8 ) ) * ( 1.0 / 16777216.0 ) - 1.0;   // highp by hand: this shader sets no int precision, and at medium precision float( uint ) overflowed to infinity on the T4 (white frame)
+		float l362 = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
+		gl_FragColor.rgb += g362 * uLens362.y * ( 0.25 + 0.75 * smoothstep( 0.0, 0.25, l362 ) ) * ( 1.0 - 0.5 * l362 );   // least in the blacks, so the blacks stay black
+	}
+}`;
+    fm.uniforms.uLens362 = { value: new T.Vector4(0, 0, 0, 1) }; fm.needsUpdate = true;
+    // (1) depth of field
+    const rts = [composer.renderTarget1, composer.renderTarget2];
+    for (const rt of rts) { if (rt.depthTexture) continue; const dt = new T.DepthTexture(rt.width, rt.height); dt.type = T.UnsignedIntType; dt.minFilter = dt.magFilter = T.NearestFilter; rt.depthTexture = dt; rt.dispose(); }
+    const mkRT = () => new T.WebGLRenderTarget(8, 8, { type: T.HalfFloatType, depthBuffer: false });
+    const dofA = mkRT(), dofRT = mkRT();
+    const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const U = { tDiffuse: { value: null }, tDepth: { value: null }, tA: { value: null }, tCuAO: { value: null }, uCuAO: { value: 0 }, uPx: { value: new T.Vector2(1, 1) },
+      uCam: { value: new T.Vector4(.1, 600, 0, 230) },      // near, far, 1 under the lens of ?lens=2, focus distance when auto is off
+      uDof: { value: new T.Vector4(0, 26, 14, 4.5) },       // aperture in pixels, focus distance of the lens in metres, largest far radius, largest near radius (pixels)
+      uDof2: { value: new T.Vector4(8, 1, 0, 1.5) } };      // depth of the sharp zone in metres, auto focus on or off, debug, how much faster the near side rises
+    const mk = (name, fragmentShader) => new T.ShaderMaterial({ name, depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: U, vertexShader: VS, fragmentShader });
+    /* A: the gather. coc() is the whole lens: the blur radius in pixels from a depth, nothing else. */
+    const gatherM = mk('lens362-dof', `uniform sampler2D tDepth; uniform sampler2D tDiffuse; uniform sampler2D tCuAO; uniform float uCuAO; uniform vec2 uPx; uniform vec4 uCam; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
+float zv(vec2 uv) { float d = texture2D(tDepth, uv).x; return uCam.z > 0.5 ? (uCam.x * uCam.y) / (uCam.y - d * (uCam.y - uCam.x)) : uCam.x + d * (uCam.y - uCam.x); }   // metres from the camera plane
+float zFocus() { if (uDof2.y < 0.5) return uCam.w; float a1 = 1e9, a2 = 1e9;
+	for (int i = 0; i < 5; i++) { vec2 o = i == 0 ? vec2(0.0) : (i == 1 ? vec2(-0.03, 0.0) : (i == 2 ? vec2(0.03, 0.0) : (i == 3 ? vec2(0.0, -0.05) : vec2(0.0, 0.05)))); float z = zv(vec2(0.5) + o); if (z < a1) { a2 = a1; a1 = z; } else if (z < a2) a2 = z; }
+	return a2; }
+float coc(float z, float zF) { float d = z - zF, e = abs(d), k = uDof.x * e * e / (e + uDof2.x); return d > 0.0 ? min(uDof.z, k / (uDof.y + e)) : min(uDof.w, k * uDof2.w / max(uDof.y - e, uDof.y * 0.25)); }
+vec3 tap(vec2 uv) { vec3 c = texture2D(tDiffuse, uv).rgb; if (uCuAO > 0.0) { float a = texture2D(tCuAO, uv).r; a = mix(a, 1.0, smoothstep(0.3, 1.0, max(c.r, max(c.g, c.b)))); c *= mix(1.0, a, uCuAO); } return c; }
+void main() {
+	float zF = zFocus(), zc = zv(vUv), cc = coc(zc, zF), R = max(uDof.z, uDof.w), tot = 1.0, r = 0.75, grow = (R * R - 0.5625) / 160.0, ce = cc;
+	vec3 col = tap(vUv);
+	if (R > 0.75) for (int i = 0; i < 160; i++) {
+		float a = float(i) * 2.39996323; vec2 uv = vUv + vec2(cos(a), sin(a)) * uPx * r;
+		float zs = zv(uv), cs = coc(zs, zF);
+		if (zs > zc) cs = min(cs, cc * 2.0);                // what lies behind this pixel cannot blur over it more than the pixel is blurred itself
+		float m = smoothstep(r - 0.5, r + 0.5, cs);          // the tap counts where its own disc reaches this pixel
+		col += mix(col / tot, tap(uv), m); tot += 1.0; ce = max(ce, m * r);
+		r = sqrt(r * r + grow);
+	}
+	gl_FragColor = vec4(col / tot, ce / max(R, 1.0)); }`);
+    /* B: fill pass. 160 taps leave small gaps in the largest discs; eight taps on a ring of about one pixel close them. Alpha carries the blur that reached the pixel. */
+    const fillM = mk('lens362-fill', `uniform sampler2D tA; uniform sampler2D tDiffuse; uniform vec2 uPx; uniform vec4 uDof; uniform vec4 uDof2; varying vec2 vUv;
+void main() { vec4 a = texture2D(tA, vUv); float c = a.a * max(uDof.z, uDof.w); vec3 col = a.rgb;
+	if (c > 1.5) { float r = clamp(0.11 * c, 0.5, 1.5); for (int i = 0; i < 8; i++) { float t = (float(i) + 0.5) * 0.78539816; col += texture2D(tA, vUv + vec2(cos(t), sin(t)) * uPx * r).rgb; } col /= 9.0; }
+	if (uDof2.z > 0.5) col = vec3(a.a) * 0.6;
+	gl_FragColor = vec4(col, texture2D(tDiffuse, vUv).a); }`);
+    const qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh(new T.PlaneGeometry(2, 2), gatherM); quad.frustumCulled = false; qs.add(quad);
+    const fp = new T.Vector3(), vd = new T.Vector3();
+    const draw = (r, m, rt) => { quad.material = m; r.setRenderTarget(rt); r.render(qs, qc); };
+    const pass = { isPass: true, enabled: false, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {},
+      render(r, writeBuffer, readBuffer) {
+        L.active = false; const dt = readBuffer.depthTexture;
+        if (!(L.k > 0) || !dt || !P345.on || readBuffer.resolveDepthBuffer !== true) return;
+        const w = readBuffer.width, h = readBuffer.height;
+        if (dofRT.width !== w || dofRT.height !== h) { dofRT.setSize(w, h); dofA.setSize(w, h); }
+        const hh = (camera.top - camera.bottom) / 2 / camera.zoom, pxm = h / (2 * hh), maxR = Math.max(1, L.maxM * pxm);
+        if (L.focus) fp.fromArray(L.focus); else fp.copy(controls.target);
+        camera.getWorldDirection(vd); const zf = fp.sub(camera.position).dot(vd);
+        U.tDiffuse.value = readBuffer.texture; U.tDepth.value = dt; U.uPx.value.set(1 / w, 1 / h);
+        U.uCam.value.set(camera.near, camera.far, L.perspNow ? 1 : 0, zf);
+        U.uDof.value.set(L.ap * pxm * L.k, Math.max(1, L.F), maxR, Math.min(maxR, Math.max(.5, L.nearM * pxm)));
+        U.uDof2.value.set(Math.max(.01, L.zone), (L.auto && !L.focus) ? 1 : 0, L.debug ? 1 : 0, L.nearK);
+        const ao = fm.uniforms.uCuAO ? fm.uniforms.uCuAO.value : 0;                                              // contact shadows of pass 1: multiplied in here, before the blur, in place of the output draw
+        if (ao > 0 && ao <= 1) { U.tCuAO.value = fm.uniforms.tCuAO.value; U.uCuAO.value = ao; fm.uniforms.uCuAO.value = 0; } else U.uCuAO.value = 0;
+        const prev = r.getRenderTarget();
+        draw(r, gatherM, dofA);
+        U.tA.value = dofA.texture; draw(r, fillM, dofRT);
+        r.setRenderTarget(prev);
+        L.active = true; L.diag = { zf: +zf.toFixed(2), pxPerMetre: +pxm.toFixed(1), maxR: +maxR.toFixed(1), persp: !!L.perspNow };
+      } };
+    composer.passes.splice(composer.passes.indexOf(bloom), 0, pass); L.pass = pass;
+    const b0 = bloom.render; bloom.render = function (r, wb, rb, dt, mask) { return b0.call(this, r, wb, L.active ? dofRT : rb, dt, mask); };   // the bloom and the output draw read the blurred picture
+    const o0 = out.render; out.render = function (r, wb, rb, dt, mask) { return o0.call(this, r, wb, L.active ? dofRT : rb, dt, mask); };
+    // frame driver, and (3) the lens for the draw
+    const r0 = composer.render, pc = new T.PerspectiveCamera(), sPos = new T.Vector3(), sP = new T.Matrix4(), sPI = new T.Matrix4(), dir = new T.Vector3(); let had = false;
+    composer.render = function (dt) {
+      let lens = false, sN = 0, sF = 0;
+      try {
+        const z = camera.zoom, low = CFG.quality === 'low';
+        L.k = (low || !P345.on || L.off) ? 0 : sstep(L.z0, L.z1, z); L.need = L.k > 0; pass.enabled = L.need; L.active = false;
+        if (L.need) { for (const rt of rts) rt.resolveDepthBuffer = true; had = true; } else if (had) { had = false; for (const rt of rts) rt.resolveDepthBuffer = !P345.noDepthResolve; }
+        const cv = renderer.domElement; fm.uniforms.uLens362.value.set(L.vig * L.k, L.grain * L.k, Math.floor(performance.now() / 41.7) % 4096, cv.width / Math.max(1, cv.height));
+        L.perspNow = false; if (typeof CU361 !== 'undefined') CU361.aoHold = false;
+        if (L.mode === 2 && L.need) {
+          const hh = (camera.top - camera.bottom) / 2 / z, fov = 1.5 + (L.fov - 1.5) * L.k, D = hh / Math.tan(fov * Math.PI / 360);
+          sPos.copy(camera.position); sP.copy(camera.projectionMatrix); sPI.copy(camera.projectionMatrixInverse); sN = camera.near; sF = camera.far; lens = true;
+          dir.copy(camera.position).sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(dir, D);
+          camera.near = Math.max(.5, D * .08); camera.far = D + 320;
+          pc.fov = fov; pc.aspect = (camera.right - camera.left) / (camera.top - camera.bottom); pc.near = camera.near; pc.far = camera.far; pc.updateProjectionMatrix();
+          camera.projectionMatrix.copy(pc.projectionMatrix); camera.projectionMatrixInverse.copy(pc.projectionMatrixInverse); camera.updateMatrixWorld(true);
+          L.perspNow = true; L.D = +D.toFixed(1); if (typeof CU361 !== 'undefined') CU361.aoHold = true;   // the contact-shadow pass is built for the parallel view: off under the lens
+        }
+      } catch (e) { L.error = 'frame: ' + String(e && e.message || e); L.k = 0; L.need = false; pass.enabled = false; console.error('[lens362]', e); }
+      try { return r0.call(this, dt); }
+      finally { if (lens) { camera.position.copy(sPos); camera.near = sN; camera.far = sF; camera.projectionMatrix.copy(sP); camera.projectionMatrixInverse.copy(sPI); camera.updateMatrixWorld(true); } }
+    };
+    L.on = true;
+  } catch (e) { L.error = String(e && e.message || e); console.error('[lens362]', e); }
+})();
+/* RUN362_LENS_END */
 
 /* RUN345P_LIGHTS_BEGIN: light-uniform uploads once per program per render call. Profile: setProgram is 43 percent of the frame and the light uniforms (ten point lights, two directional, hemisphere,
    probe: ~55 setValue calls per upload) are re-walked on EVERY program switch; the main pass switches program ~460 times over ~240 programs, so about half of the walks are revisits of a program
