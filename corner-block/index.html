@@ -17524,12 +17524,12 @@ async function run320dDrones(DATA) {
     const cg = new T.CylinderGeometry(1, 0, 1, 40, 1, true); cg.rotateX(Math.PI / 2); cg.translate(0, 0, .5);
     coneM = new T.Mesh(cg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { uI: { value: .5 } },
       vertexShader: "varying vec3 vN; varying vec3 vV; varying float vT;\nvoid main() { vT = position.z; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }",
-      fragmentShader: "varying vec3 vN; varying vec3 vV; varying float vT; uniform float uI;\nvoid main() { float a = pow(abs(dot(normalize(vN), normalize(vV))), 1.7); float al = smoothstep(0.0, .05, vT) * (1.0 - .5 * vT); gl_FragColor = vec4(vec3(.72, .88, 1.0) * a * al * uI, 1.0);\n#include <colorspace_fragment>\n}" }));
+      fragmentShader: "varying vec3 vN; varying vec3 vV; varying float vT; uniform float uI;\nvoid main() { float a = pow(abs(dot(normalize(vN), normalize(vV))), 1.7); float e = clamp(1.0 - vT, 0.0, 1.0); float al = smoothstep(0.0, .04, vT) * e * sqrt(e); gl_FragColor = vec4(vec3(.72, .88, 1.0) * a * al * uI, 1.0);   /* RUN366M: the beam fades to nothing along its length; it was still half bright at its far end */\n#include <colorspace_fragment>\n}" }));
     coneM.name = "drones320-cone"; coneM.renderOrder = 4; tag(coneM, true); scene.add(coneM);
     const sg = new T.CircleGeometry(1, 40); sg.rotateX(-Math.PI / 2);
     spotM = new T.Mesh(sg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { uI: { value: .6 } },
       vertexShader: "varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "varying vec2 vUv; uniform float uI;\nvoid main() { float r = length(vUv - .5) * 2.0; float a = pow(1.0 - smoothstep(0.0, 1.0, r), 1.5) * uI; gl_FragColor = vec4(vec3(.8, .92, 1.0) * a, 1.0);\n#include <colorspace_fragment>\n}" }));
+      fragmentShader: "varying vec2 vUv; uniform float uI;\nvoid main() { float r = length(vUv - .5) * 2.0; float q = clamp(1.0 - smoothstep(0.0, 1.0, r), 0.0, 1.0); float a = q * q * sqrt(q) * uI; gl_FragColor = vec4(vec3(.8, .92, 1.0) * a, 1.0);\n#include <colorspace_fragment>\n}" }));
     spotM.name = "drones320-pool"; spotM.renderOrder = 4; tag(spotM, true); scene.add(spotM); diag.draws += 2;
   }
   const lp = V3(0, 0, 0), tg = V3(0, 0, 0), tdir = V3(0, 0, 0);
@@ -17542,9 +17542,9 @@ async function run320dDrones(DATA) {
         if (Math.abs(dx) < ex && Math.abs(dz) < ez) { if (ex - Math.abs(dx) < ez - Math.abs(dz)) tg.x = h[0] + (dx < 0 ? -ex : ex); else tg.z = h[1] + (dz < 0 ? -ez : ez); } } }
     else { tg.x = Math.max(-27, Math.min(27, tg.x)); tg.z = Math.max(-27, Math.min(27, tg.z)); } tdir.copy(tg).sub(lp); const L = tdir.length(), sinE = Math.max(.15, (lp.y - tg.y) / L);
     lampG.position.copy(lp); lampG.lookAt(tg); lampG.updateMatrix();
-    const fl = .88 + .12 * Math.sin(t * 17.3) * Math.sin(t * 5.1 + 1.3), Rend = L * Math.tan(.17);
-    coneM.position.copy(lp); coneM.lookAt(tg); coneM.scale.set(Rend, Rend, L); coneM.material.uniforms.uI.value = .36 * fl;
-    spotM.position.copy(tg); spotM.rotation.set(0, Math.atan2(tdir.x, tdir.z), 0); spotM.scale.set(Rend * 1.1, 1, Math.min(Rend * 1.1 / sinE, Rend * 3.2)); spotM.material.uniforms.uI.value = .7 * fl;
+    const fl = .88 + .12 * Math.sin(t * 17.3) * Math.sin(t * 5.1 + 1.3), Rend = L * Math.tan(.17), pv = Math.min(1, Math.max(0, (controls.getPolarAngle() - .42) / .28)), fv = pv * pv * (3 - 2 * pv);   /* RUN366M: fv fades the beam out as the camera tilts down: full below 50 degrees of tilt, gone above 66 */
+    coneM.position.copy(lp); coneM.lookAt(tg); coneM.scale.set(Rend, Rend, L); coneM.material.uniforms.uI.value = .2 * fl * fv; coneM.visible = fv > .01;
+    spotM.position.copy(tg); spotM.rotation.set(0, Math.atan2(tdir.x, tdir.z), 0); spotM.scale.set(Rend * 1.1, 1, Math.min(Rend * 1.1 / sinE, Rend * 3.2)); spotM.material.uniforms.uI.value = .13 * fl * fv; spotM.visible = fv > .01;
     lampG.updateMatrixWorld(true); coneM.updateMatrixWorld(); spotM.updateMatrixWorld();   // same-frame world matrices (the cone and pool are drawn this frame)
   }
   // ---- per-frame update (main camera only), chained after the previous hook
@@ -19265,8 +19265,8 @@ async function run323aSky() {
     else TW.kv = Math.min(1, TW.kv + dw / TPO);
     const q = TW.kv, n = Math.floor(ts * 30 + .5); TW.k = q;
     if (q >= 1) { TPU.uTp.value.set(0, 0, 0, 0); return false; }
-    let k = 0, amp = 0; if (q > 0) { if (want) { k = .92 * Math.pow(q, 1.6); amp = 4.5 * q; } else { k = q > .97 ? 1 : Math.min(.97, Math.pow(q, 1.4) + (q > .15 && tpHash(n) > .6 ? .14 : 0)); amp = 1.2 + 5.5 * q; }      /* q^1.4: about half the rows are still there at 0.3 s, a quarter at 0.4 s */ }
-    const w = ts >= TW.tIn && ts - TW.tIn < 1 ? .28 * Math.exp(-(ts - TW.tIn) / .25) : 0;      /* the flash: a cool wash that is still there when the hull has re-formed (0.1 at 0.25 s), gone by 1 s; far under the light strips */
+    let k = 0, amp = 0; if (q > 0) { if (want) { k = .92 * Math.pow(q, 1.6); amp = (cam.isOrthographicCamera && cam.zoom < .7 ? 2.2 : 4.5) * q; } else { k = q > .97 ? 1 : Math.min(.97, Math.pow(q, 1.4) + (q > .15 && tpHash(n) > .6 ? .14 : 0)); amp = 1.2 + 5.5 * q; }      /* q^1.4: about half the rows are still there at 0.3 s, a quarter at 0.4 s */ }
+    const w = ts >= TW.tIn && ts - TW.tIn < .7 ? .3 * Math.exp(-(ts - TW.tIn) / .15) : 0;      /* the flash: a cool wash that is still there when the hull has re-formed (0.1 at 0.25 s), gone by 1 s; far under the light strips */
     root.position.set(P.x, P.y, P.z); root.rotation.set(P.roll, P.yaw, P.pitch); root.updateMatrixWorld(true);       /* same frame: after a jump it must not be drawn once at the old place */
     SU.uT.value = t; UA.uT323.value = t; UBK.value = (t % 1.7) < .13 ? 1 : .1;
     const H = rt ? rt.height : r.getDrawingBufferSize(TW.v2).y, W = rt ? rt.width : r.getDrawingBufferSize(TW.v2).x, ppm = cam.isOrthographicCamera ? H * cam.zoom / (cam.top - cam.bottom) : H / 60;
