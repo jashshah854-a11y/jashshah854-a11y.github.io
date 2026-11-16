@@ -42,13 +42,18 @@
   } catch (e) { /* fall through to the live city */ }
 })();
 </script>
-<link rel="preload" as="image" href="assets/poster355/city-wide.webp" media="(min-aspect-ratio: 1/1)" fetchpriority="high">
-<link rel="preload" as="image" href="assets-phone/poster355/city-tall.webp" media="(max-aspect-ratio: 1/1)" fetchpriority="high">
+<link rel="preload" as="image" href="assets/poster358/kuro-wide.webp" media="(min-aspect-ratio: 1/1) and (prefers-reduced-motion: no-preference)" fetchpriority="high">
+<link rel="preload" as="image" href="assets-phone/poster358/kuro-tall.webp" media="(max-aspect-ratio: 1/1) and (prefers-reduced-motion: no-preference)" fetchpriority="high">
+<link rel="preload" as="image" href="assets/poster355/city-wide.webp" media="(min-aspect-ratio: 1/1) and (prefers-reduced-motion: reduce)" fetchpriority="high">
+<link rel="preload" as="image" href="assets-phone/poster355/city-tall.webp" media="(max-aspect-ratio: 1/1) and (prefers-reduced-motion: reduce)" fetchpriority="high">
 <style>
 /* RUN353A instant first view: a still of the city fills the screen from the first paint; the loader (the page's own veil panel, same tokens) sits on it as a slim line with MB / percent.
    Both are plain HTML + CSS, so they show before the module has loaded. The poster fades out (0.8 s) once the live canvas has drawn real frames; prefers-reduced-motion swaps it at once. */
-#poster353 { position:fixed; inset:0; background:#05060a url(assets/poster355/city-wide.webp) center/cover no-repeat; pointer-events:none; }
-@media (max-aspect-ratio: 1/1) { #poster353 { background-image:url(assets-phone/poster355/city-tall.webp); } }
+#poster353 { position:fixed; inset:0; background:#05060a url(assets/poster358/kuro-wide.webp) center/cover no-repeat; pointer-events:none; }
+@media (max-aspect-ratio: 1/1) { #poster353 { background-image:url(assets-phone/poster358/kuro-tall.webp); } }
+/* RUN358O: the page opens on the KURO stand, so the still is that frame. With reduced motion there is no opening move and the still is the Overview, as before. */
+@media (prefers-reduced-motion: reduce) { #poster353 { background-image:url(assets/poster355/city-wide.webp); } }
+@media (prefers-reduced-motion: reduce) and (max-aspect-ratio: 1/1) { #poster353 { background-image:url(assets-phone/poster355/city-tall.webp); } }
 #poster353.fade353 { opacity:0; transition:opacity .8s ease; }
 @media (prefers-reduced-motion: reduce) { #poster353.fade353 { transition:none; } }
 #veil288s { left:50%; top:auto; bottom:28px; transform:translateX(-50%); min-width:232px; max-width:calc(100vw - 32px); z-index:5; }
@@ -94,6 +99,10 @@
     }
     return { n: n, b: b };
   }
+  /* RUN358O: does this load play the opening move (KURO stand to the Overview)? Not with reduced motion, not with ?open=0, and not in the narrow landscape window that opens on the District view. */
+  var open358 = !/[?&]open=0(&|$)/.test(q);
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches || (matchMedia('(max-width: 600px)').matches && innerHeight <= innerWidth)) open358 = false; } catch (e) {}
+  window.__OPEN358__ = open358;
   window.__CB353__ = { phone: phone, root: ROOT, m: M, total: TOTAL, totalBytes: TOTAL_B, progress: function () { var a = assetState(); return { n: a.n, b: a.b, total: TOTAL, totalBytes: TOTAL_B }; } };
   var P = window.__POSTER353__ = { t0: performance.now(), tFade: 0, tDrop: 0,
     fade: function () {
@@ -101,11 +110,11 @@
       var PS = window.__POSTER355__; if (PS && PS.settle && !P.settled) { P.settled = true; if (PS.settle(function () { P.fade(); })) return; }   /* RUN355T: ease the still onto the live framing first when it is off */
       P.tFade = Math.round(performance.now());
       var reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-      var rm = function () { if (el.parentNode) { el.parentNode.removeChild(el); P.tDrop = Math.round(performance.now()); } };
+      var rm = function () { if (el.parentNode) { el.parentNode.removeChild(el); P.tDrop = Math.round(performance.now()); if (P.onDrop) { try { P.onDrop(); } catch (e) {} } } };
       if (reduce) { rm(); return; }
       el.classList.add('fade353'); el.addEventListener('transitionend', rm); setTimeout(rm, 1300);
     },
-    drop: function () { var el = document.getElementById('poster353'); if (el && el.parentNode) el.parentNode.removeChild(el); P.tFade = P.tFade || Math.round(performance.now()); } };
+    drop: function () { var el = document.getElementById('poster353'); if (el && el.parentNode) el.parentNode.removeChild(el); P.tFade = P.tFade || Math.round(performance.now()); if (!P.tDrop) { P.tDrop = P.tFade; if (P.onDrop) { try { P.onDrop(); } catch (e) {} } } } };
   if (!phone) return;
   var KEY = 'cb352.run', prev = null, attempt = 1, NL = String.fromCharCode(10);
   try { prev = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -249,7 +258,8 @@
   .actions button:hover, .actions button:focus-visible { background:#263d52; outline:2px solid #81e5f4; outline-offset:1px; }
   .actions button[aria-pressed="true"] { color:#ffd19a; border-color:#be784e; }
 
-  #signals { left:14px; bottom:14px; display:flex; gap:16px; align-items:center; }
+  #signals { left:14px; bottom:14px; display:none; gap:16px; align-items:center; }
+  body.debug #signals { display:flex; }
   .sig { display:flex; align-items:center; gap:7px; }
   .lamp { width:11px; height:11px; border-radius:50%; background:#1b1f2a; border:1px solid rgba(255,255,255,.14); transition:background .12s, box-shadow .12s; }
   .sig[data-state="go"]   .lamp { background:#38ff9c; box-shadow:0 0 12px #38ff9c; }
@@ -261,6 +271,24 @@
          background:#1a0d12; border:1px solid #7a2437; color:#ffd7de; padding:16px 18px; border-radius:10px;
          line-height:1.6; display:none; z-index:50; }
   #err code { color:#ffb0c8; }
+  /* RUN358H quieter HUD. Wider than a phone: the name and the sector line sit on one line at the top left; the buttons, then the help line once, sit in one row at the bottom centre
+     (#dock358; a small script after the markup moves the buttons and the help line into it, and back into the title on a phone-width screen). The signal legend is a debug readout (?debug=1).
+     After the first drag or scroll on the city the help line goes; it returns while the Tour runs. Every colour, border, font and button style is the page's own. */
+  #dock358:empty { display:none; }
+  @media (min-width: 601px) {
+    #title { left:14px; right:auto; top:14px; max-width:none; display:flex; align-items:baseline; gap:12px; padding:7px 12px 6px; }
+    #title h1 { order:1; margin:0; font-size:15px; }
+    #title .eyebrow { order:2; }
+    #title p { display:none; }
+    #dock358 { left:14px; right:14px; bottom:14px; margin:0 auto; width:fit-content; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px 14px; padding:7px 12px 7px 8px; white-space:nowrap; }
+    #dock358 .actions { flex-wrap:nowrap; }
+    #dock358 #toggle-motion { margin-left:9px; }
+    #dock358 #hint { position:static; background:none; border:0; padding:0; backdrop-filter:none; }
+    body.used358:not(.tour355) #dock358 #hint { display:none; }
+    @media (max-width: 1160px) { #dock358 { flex-direction:column; } }   /* too narrow for one row with every help line: the help line sits under the buttons */
+    body.debug #stats { top:62px; }
+    body.debug #signals { bottom:74px; }
+  }
   @media (max-width: 600px) {
     .panel { padding:6px 8px; border-radius:7px; }
     #title { left:8px; right:8px; top:8px; max-width:none; text-align:left; }
@@ -292,12 +320,46 @@
    0.5 s first, so the crossfade itself never shows a jump. */
 (function () {
   var el = document.getElementById('poster353'); if (!el) return;
-  var SPEC = { wide: { url: 'assets/poster355/city-wide.webp', W: 2400, H: 1350, SP: 9.0 }, tall: { url: 'assets-phone/poster355/city-tall.webp', W: 1200, H: 2400, SP: 7.5 } };
-  var AP = 0, BP = 14.863314690776583;
+  /* RUN358O. Two pairs of stills. Without the opening move (reduced motion, ?open=0): the Overview renders on the iso rig, as before. With it: the opening's first frame, a render of the KURO stand
+     on the rig of that frame (az 36, el 0.30). C is the point the still's camera looked at and SP its scale in px per metre. K is the opening's first key for that still: the subject point P
+     and the half extents in metres that must fit the usable frame, solved as in the Tour block (wide = the first key of the Tour's own KURO shot; tall = the closer start for portrait screens,
+     which the Tour block reads from here with its second key K2). liveOpen() repeats the Tour block's layout() and solveKey() for that key, so the still sits where the first live frame will be. */
+  var OPEN = !!window.__OPEN358__, DEG = Math.PI / 180, ISO_AZ = Math.PI / 4, ISO_EL = Math.atan(1 / Math.SQRT2);
+  var SPEC_OPEN = {
+    wide: { url: 'assets/poster358/kuro-wide.webp', W: 2880, H: 1440, SP: 36, az: 36 * DEG, el: .30, C: [12.5, 4, 13], K: { P: [12.5, 4, 13], hw: 21, hh: 11.5 } },
+    tall: { url: 'assets-phone/poster358/kuro-tall.webp', W: 1600, H: 2100, SP: 40, az: 36 * DEG, el: .30, C: [12.5, 10.5, 13], K: { P: [12.5, 9, 13], hw: 10, hh: 20 }, K2: { P: [12.5, 9, 13], az: 52 * DEG, el: .33, hw: 9.2, hh: 19 } }
+  }, SPEC_CITY = {
+    wide: { url: 'assets/poster355/city-wide.webp', W: 2400, H: 1350, SP: 9.0, az: ISO_AZ, el: ISO_EL, AP: 0, BP: 14.863314690776583 },
+    tall: { url: 'assets-phone/poster355/city-tall.webp', W: 1200, H: 2400, SP: 7.5, az: ISO_AZ, el: ISO_EL, AP: 0, BP: 14.863314690776583 }
+  }, SPEC = OPEN ? SPEC_OPEN : SPEC_CITY;
+  function ab(T, az, e) {   /* a world point in the plane of a rig: (right, up) coordinates */
+    var rr = [Math.sin(az), 0, -Math.cos(az)], f = [-Math.cos(az) * Math.cos(e), -Math.sin(e), -Math.sin(az) * Math.cos(e)], u = [rr[1] * f[2] - rr[2] * f[1], rr[2] * f[0] - rr[0] * f[2], rr[0] * f[1] - rr[1] * f[0]];
+    return [T[0] * rr[0] + T[1] * rr[1] + T[2] * rr[2], T[0] * u[0] + T[1] * u[1] + T[2] * u[2]];
+  }
+  for (var sk in SPEC_OPEN) { var cc = ab(SPEC_OPEN[sk].C, SPEC_OPEN[sk].az, SPEC_OPEN[sk].el); SPEC_OPEN[sk].AP = cc[0]; SPEC_OPEN[sk].BP = cc[1]; }
+  /* Top edge of the HUD band at the bottom of the screen (the button row; on a narrow screen the help line alone; the debug legend), or the window height when nothing is there.
+     One reader for the page's fits, the Tour's usable frame and the still below. */
+  window.__HUDBAND358__ = function () {
+    var t = innerHeight, ids = ['dock358', 'hint', 'signals'], i, e, cs, r;
+    for (i = 0; i < ids.length; i++) { e = document.getElementById(ids[i]); if (!e) continue; cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') continue; r = e.getBoundingClientRect(); if (r.height > 0 && r.top < t) t = r.top; }
+    return t;
+  };
+  function liveOpen(w, h, spec) {
+    var K = spec.K, narrow = w < 900, x0 = narrow ? 12 : 24, y0 = 24, y1 = h - 24, tb = 0, bt = h, t, r;
+    if (narrow) {
+      if (window.__CB353__ && window.__CB353__.phone && w <= 600 && h >= w) tb = 64;   /* the phone's slim header: the module switches it on later, so its height (8 + 56) is taken as known; nothing sits at the bottom */
+      else { t = document.getElementById('title'); r = t && getComputedStyle(t).display !== 'none' ? t.getBoundingClientRect() : null; if (r && r.height > 0) tb = r.bottom; bt = window.__HUDBAND358__(); }
+      y0 = tb ? tb + 10 : 12; y1 = bt < h ? bt - 10 : h - 12;
+      if (y1 - y0 < h * .3) { y0 = Math.min(y0, h * .3); y1 = Math.max(y1, h * .7); }
+    }
+    var s = Math.min((w - 2 * x0) / (2 * K.hw), (y1 - y0) / (2 * K.hh), 5 * h / 108), kab = ab(K.P, spec.az, spec.el);
+    S.mode = 'O'; return { s: s, a: kab[0], b: kab[1] - (h - y0 - y1) / 2 / s };
+  }
   var WL = [900,1024,1152,1280,1366,1440,1536,1600,1680,1792,1920,2048,2304,2560], HL = [600,640,700,720,768,800,864,900,960,1000,1080,1200,1440], TB = [[[2.7272,16.587,8.689],[3.02,16.384,8.954],[3.2214,14.887,9.285],[3.3487,15.788,9.382],[3.7023,7.482,9.591],[4.0376,9.054,9.714],[4.722,10.658,9.931],[5.062,9.244,10.038],[5.5798,7.42,10.196],[6.0116,8.373,10.223],[6.7423,7.903,10.223],[7.473,6.337,10.223],[8.3033,5.299,10.223]],[[3.7823,16.076,8.689],[3.9839,14.831,8.954],[4.2399,13.422,9.285],[4.473,13.643,9.382],[4.7788,12.165,9.591],[4.8342,11.917,9.714],[5.0807,10.88,9.931],[5.2495,8.181,10.038],[5.7311,2.572,10.196],[6.1648,4.382,10.29],[7.0223,6.833,10.456],[8.199,6.918,10.488],[9.4895,5.299,10.488]],[[4.9767,12.586,13.062],[5.1405,13.237,11.016],[5.3295,12.432,9.285],[5.4263,10.837,9.382],[5.6716,11.112,9.591],[5.8779,11.429,9.714],[6.2462,11.063,9.931],[6.5619,9.985,10.038],[6.7365,10.218,10.196],[6.7602,10.139,10.29],[7.1917,6.087,10.456],[8.3046,2.295,10.659],[10.714,5.299,10.7]],[[4.9767,-0.0,13.062],[5.3547,1.482,13.413],[5.9217,3.748,13.854],[6.1107,4.726,13.983],[6.5643,5.173,14.263],[6.8667,7.579,14.428],[7.4715,7.941,14.719],[7.8118,9.338,14.863],[8.3788,9.085,15.077],[8.4065,9.008,12.882],[8.5235,8.69,10.456],[8.9434,8.124,10.659],[10.8401,1.776,10.868]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,1.078,14.428],[7.4715,1.828,14.719],[7.8118,4.165,14.863],[8.3788,4.276,15.077],[8.7568,5.769,15.204],[9.5128,7.723,15.429],[9.7525,8.143,10.659],[11.1787,6.241,10.958]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,1.458,15.204],[9.5128,3.576,15.429],[10.6469,7.339,15.705],[11.4168,7.454,10.958]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,3.154,15.705],[12.8633,7.074,15.892]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,4.782,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,1.533,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,-0.0,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,-0.0,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,-0.0,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,-0.0,16.112]],[[4.9767,-0.0,13.062],[5.3547,-0.0,13.413],[5.9217,-0.0,13.854],[6.1107,-0.0,13.983],[6.5643,-0.0,14.263],[6.8667,-0.0,14.428],[7.4715,-0.0,14.719],[7.8118,-0.0,14.863],[8.3788,-0.0,15.077],[8.7568,-0.0,15.204],[9.5128,-0.0,15.429],[10.6469,-0.0,15.705],[12.915,-0.0,16.112]]];   // TB[i][j] = [s, a, b] for width WL[i], height HL[j]
-  var applied = null, S = window.__POSTER355__ = { applied: function () { return applied; }, mode: '' };
+  var applied = null, S = window.__POSTER355__ = { applied: function () { return applied; }, mode: '', open: OPEN, spec: SPEC, openSpec: SPEC_OPEN };
   function seg(L, v) { var i = 0; while (i < L.length - 2 && v > L[i + 1]) i++; var t = (v - L[i]) / (L[i + 1] - L[i]); return [i, t < 0 ? 0 : t > 1 ? 1 : t]; }
-  function live(w, h) {
+  function live(w, h, spec) {
+    if (OPEN) return liveOpen(w, h, spec);
     var phone = !!(window.__CB353__ && window.__CB353__.phone);
     if (phone && w <= 600 && w / h <= 0.75) { S.mode = 'P'; var s = (w - 32) / 104.536227; return { s: s, a: 5.298864357537, b: 12.342204 + 1564.40013 / (w - 32) }; }
     if (w >= 900) {
@@ -307,12 +369,12 @@
     }
     S.mode = ''; return null;
   }
-  function css(spec, L, w, h) { var k = L.s / spec.SP; return { bw: k * spec.W, bh: k * spec.H, left: w / 2 - k * spec.W / 2 - L.s * (L.a - AP), top: h / 2 - k * spec.H / 2 + L.s * (L.b - BP) }; }
+  function css(spec, L, w, h) { var k = L.s / spec.SP; return { bw: k * spec.W, bh: k * spec.H, left: w / 2 - k * spec.W / 2 - L.s * (L.a - spec.AP), top: h / 2 - k * spec.H / 2 + L.s * (L.b - spec.BP) }; }
   function put(c, spec) { el.style.backgroundImage = 'url(' + spec.url + ')'; el.style.backgroundRepeat = 'no-repeat'; el.style.backgroundSize = c.bw + 'px ' + c.bh + 'px'; el.style.backgroundPosition = c.left + 'px ' + c.top + 'px'; applied = c; }
   function place() {
     if (!el.parentNode) return;
-    var w = innerWidth, h = innerHeight, spec = w > h ? SPEC.wide : SPEC.tall, L = live(w, h);
-    if (!L) { applied = null; el.style.backgroundSize = ''; el.style.backgroundPosition = ''; el.style.backgroundImage = ''; return; }
+    var w = innerWidth, h = innerHeight, spec = w > h ? SPEC.wide : SPEC.tall, L = live(w, h, spec);
+    if (!L) { applied = null; el.style.backgroundSize = ''; el.style.backgroundPosition = ''; el.style.backgroundImage = 'url(' + spec.url + ')'; return; }
     put(css(spec, L, w, h), spec);
   }
   place(); window.addEventListener('resize', place);
@@ -324,7 +386,7 @@
       var az = Math.atan2(dv[2], dv[0]), el_ = Math.asin(dv[1] / n);
       var rr = [Math.sin(az), 0, -Math.cos(az)], f = [-Math.cos(az) * Math.cos(el_), -Math.sin(el_), -Math.sin(az) * Math.cos(el_)], u = [rr[1] * f[2] - rr[2] * f[1], rr[2] * f[0] - rr[0] * f[2], rr[0] * f[1] - rr[1] * f[0]];
       var L = { s: h * c.zoom / 108, a: T.x * rr[0] + T.y * rr[1] + T.z * rr[2], b: T.x * u[0] + T.y * u[1] + T.z * u[2] };
-      if (Math.abs(az - Math.PI / 4) > 0.02 || Math.abs(el_ - Math.atan(1 / Math.SQRT2)) > 0.02) return false;   // not the Overview rig (the user already moved): nothing to match
+      if (Math.abs(az - spec.az) > 0.02 || Math.abs(el_ - spec.el) > 0.02) return false;   // not the rig of the still (the user already moved): nothing to match
       var want = css(spec, L, w, h), cur = applied, err = cur ? Math.max(Math.abs(cur.left - want.left), Math.abs(cur.top - want.top), Math.abs(cur.left + cur.bw - want.left - want.bw), Math.abs(cur.top + cur.bh - want.top - want.bh)) : 1e9;
       S.err = err; S.want = want;
       if (err < 1.0) return false;
@@ -369,7 +431,29 @@
   <div class="sig" id="sig-ew" data-state="stop"><div class="lamp"></div><span>east–west</span></div>
 </div>
 
+<div id="dock358" class="panel"></div>
 <div id="hint" class="panel">traffic obeys the signals · pedestrians wait for theirs</div>
+<script>
+/* RUN358H: the buttons and the help line live in the bottom row on screens wider than a phone, and in the title panel (phone Menu) on a phone-width screen. Classic script right after the markup,
+   so the HUD is in its place from the first paint. */
+(function () {
+  var title = document.getElementById('title'), dock = document.getElementById('dock358'), hint = document.getElementById('hint'), acts = document.querySelector('.actions');
+  if (!title || !dock || !hint || !acts) return;
+  var mq = matchMedia('(min-width: 601px)');
+  function place(ev) {
+    if (mq.matches) { if (acts.parentNode !== dock) { dock.appendChild(acts); dock.appendChild(hint); } }
+    else if (acts.parentNode === dock) { title.insertBefore(acts, document.getElementById('menu352')); dock.parentNode.insertBefore(hint, dock.nextSibling); }
+    if (window.__POSTER355__ && window.__POSTER355__.place) window.__POSTER355__.place();
+    if (ev) setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);   /* the fits measure the row: fit again once it has moved */
+  }
+  place(); if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+  var used = function (e) {
+    if (e.target && e.target.closest && e.target.closest('button')) return;
+    document.body.classList.add('used358'); removeEventListener('pointerdown', used, true); removeEventListener('wheel', used, true);
+  };
+  addEventListener('pointerdown', used, { capture: true, passive: true }); addEventListener('wheel', used, { capture: true, passive: true });
+})();
+</script>
 <div id="err"></div>
 
 <script type="importmap">
@@ -395,6 +479,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';   /* RUN353A */
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   /* RUN353A */
 
+/* RUN358Z_HAZE_BEGIN: depth haze, the small version. Only what stands far behind the block (the viaduct, the far pillars, the far ground) fades toward the night sky colour; the block itself keeps
+   every colour. Distance is measured on the ground along the view direction from the block centre: the fade starts 38 m behind it and reaches its full strength (0.65) at 95 m. These are a few
+   lines added to the fog step that every lit material already runs: no new pass, no new shader program, no new uniform. Switch: ?haze=0. */
+const HAZE358 = !/[?&]haze=0(&|$)/.test(location.search);
+if (HAZE358) {
+  const C = THREE.ShaderChunk;
+  C.fog_pars_vertex += '\n#ifdef USE_FOG\n\tvarying vec3 vHazeW;\n#endif\n';
+  C.fog_vertex += '\n#ifdef USE_FOG\n\tvHazeW = transpose( mat3( viewMatrix ) ) * mvPosition.xyz + cameraPosition;\n#endif\n';
+  C.fog_pars_fragment += '\n#ifdef USE_FOG\n\tvarying vec3 vHazeW;\n#endif\n';
+  C.fog_fragment += '\n#ifdef USE_FOG\n\t{\n\t\tvec2 hzF = - normalize( vec2( viewMatrix[ 0 ][ 2 ], viewMatrix[ 2 ][ 2 ] ) + 1e-5 );\n\t\tfloat hzB = 0.65 * smoothstep( 38.0, 95.0, dot( vHazeW.xz, hzF ) );\n\t\t#ifdef OPAQUE\n\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.004, 0.008, 0.042 ), hzB );\n\t\t#else\n\t\t\tgl_FragColor.rgb *= 1.0 - hzB;\n\t\t#endif\n\t}\n#endif\n';
+}
+window.__HAZE358__ = HAZE358;
+/* RUN358Z_HAZE_END */
 const M353 = !/[?&]m=0(&|$)/.test(location.search);   /* RUN353A: ?m=0 serves the uncompressed asset sets and skips the compressed-asset block */
 /* RUN352M_PHONE_BEGIN: PHONE TIER (candidate). Same page, same city, a lighter memory footprint for iOS Safari, which reloads the tab at 2 GB of graphics memory.
    Activation: ?tier=phone forces it, ?tier=full forces it off. AUTO_PHONE_TIER decides the no-parameter case: iOS, or a coarse pointer with the short screen side
@@ -472,7 +569,7 @@ const PH352 = PHONE352 ? (() => {
     const btn = document.createElement('button'); btn.id = 'menu352'; btn.type = 'button'; btn.textContent = 'Menu'; btn.setAttribute('aria-expanded', 'false'); title.appendChild(btn);
     const set = open => { document.body.classList.toggle('menu352', open); btn.textContent = open ? 'Close' : 'Menu'; btn.setAttribute('aria-expanded', String(open)); };
     btn.addEventListener('click', () => set(!document.body.classList.contains('menu352')));
-    const acts = title.querySelector('.actions'); if (acts) acts.addEventListener('click', e => { if (e.target.closest('button')) set(false); });
+    const acts = document.querySelector('.actions'); if (acts) acts.addEventListener('click', e => { if (e.target.closest('button')) set(false); });   /* RUN358H: the row may sit in the bottom dock at this moment */
     const mq = matchMedia('(max-width: 600px) and (orientation: portrait)');
     const apply = () => { document.body.classList.toggle('compact352', mq.matches); if (!mq.matches) set(false); };
     apply(); if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply);
@@ -12558,9 +12655,9 @@ if(!CFG.useGLB) { try { window.__DRAGON218__=await run218Dragon(); } catch(e) { 
       const ux0 = Math.min(cx0, hx0), ux1 = Math.max(cx1, hx1), uy0 = Math.min(cy0, hy0), uy1 = Math.max(cy1, hy1);
       const nx = px => px / w * 2 - 1, ny = py => 1 - py / h * 2; const R = camera.right, Tt = camera.top;
       const title = document.getElementById('title'); const tr = title && getComputedStyle(title).display !== 'none' ? title.getBoundingClientRect() : null;
-      const bottomEls = ['signals', 'hint'].map(id => document.getElementById(id)).filter(e => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0);
+      const bottomEls = ['signals', 'hint', 'dock358'].map(id => document.getElementById(id)).filter(e => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0);
       const bottomPx = bottomEls.length ? Math.min(...bottomEls.map(e => e.getBoundingClientRect().top)) - 10 : h - 12;
-      const desk = w >= 900 && tr; const L = nx(16), RC = nx(w - 16), RH = desk ? nx(tr.left - 14) : RC;
+      const desk = w >= 900 && tr, deskL = desk && tr.left + tr.width / 2 < w / 2; const L = nx(16), RC = nx(w - 16), RH = desk && !deskL ? nx(tr.left - 14) : RC;   /* RUN358H: deskL = the title plate is in the top-left corner */
       const TOP = ny(desk ? 12 : (tr ? tr.bottom + 10 : 12)), BOT = ny(bottomPx);
       let z = camera.zoom;
       /* RUN350S: balanced Overview. The old solve kept EVERY hologram envelope point left of the title panel, so the dragon ring (about 62 m radius around the city)
@@ -12568,13 +12665,13 @@ if(!CFG.useGLB) { try { window.__DRAGON218__=await run218Dragon(); } catch(e) { 
          that rectangle (x > pxl and y > pyb in NDC). Largest zoom first: start from the centred position (city centre on the screen centre, as fitCityView leaves it), shift
          the scene left only as far as the panel test needs, and take the first zoom whose city centre ends within 6 percent of the width of the centre (else the first
          feasible one). Phone / no panel: pxl is off screen, so this reduces to the old result (centred, zoom limited by the union of city and envelopes). */
-      const pxl = desk ? nx(tr.left - 14) : 9, pyb = desk ? ny(tr.bottom + 10) : 9, hp = rings().map(q => p.copy(q).applyMatrix4(inv).clone());
+      const pxl = desk && !deskL ? nx(tr.left - 14) : 9, pxr = deskL ? nx(tr.right + 14) : -9, pyb = desk ? ny(tr.bottom + 10) : 9, hp = rings().map(q => p.copy(q).applyMatrix4(inv).clone());
       const zl = Math.min(R * (RC - L) / (ux1 - ux0), Tt * (TOP - BOT) / (uy1 - uy0)), zTop = z > zl ? zl * .985 : z;
       let sel = null, fb = null;
       for (let k = 0; k <= 200 && !sel; k++) { const zz = zTop * (1 - .004 * k), oxLo = ux1 - RC * R / zz, oxHi = ux0 - L * R / zz, oyLo = uy1 - TOP * Tt / zz, oyHi = uy0 - BOT * Tt / zz; if (oxLo > oxHi || oyLo > oyHi) continue;
         const tg = Math.min(Math.max(0, oxLo), oxHi), oy_ = Math.min(Math.max(0, oyLo), oyHi);
-        for (let j = 0; j <= 48; j++) { const ox_ = tg + (oxHi - tg) * j / 48; let ok = true;
-          for (const q of hp) if ((q.x - ox_) * zz / R > pxl && (q.y - oy_) * zz / Tt > pyb) { ok = false; break; }
+        for (let j = 0; j <= 48; j++) { const ox_ = tg + ((deskL ? oxLo : oxHi) - tg) * j / 48; let ok = true;   /* RUN358H: a plate on the left pushes the scene right, not left */
+          for (const q of hp) { const qx = (q.x - ox_) * zz / R; if ((qx > pxl || qx < pxr) && (q.y - oy_) * zz / Tt > pyb) { ok = false; break; } }
           if (ok) { if (!fb) fb = { zz, ox_, oy_ }; if (Math.abs(ox_) * zz / R <= .12) sel = { zz, ox_, oy_ }; break; } } }
       if (!sel) sel = fb || { zz: zTop, ox_: 0, oy_: 0 };
       z = sel.zz; const ox = sel.ox_, oy = sel.oy_;
@@ -16251,7 +16348,7 @@ if(!CFG.useGLB) { try { window.__ROOFKIT312K__=await run312kRoofKit(); } catch(e
     if (!ctx) setSound(true); else if (eng.on && !running() && !document.hidden) { resumeNow(); paint(); } else setSound(!eng.on); }
   window.__SOUND__ = { createEngine, readState, set: setSound, toggle, get on() { return !!(eng && eng.on); }, get running() { return running(); }, get started() { return !!ctx; }, ctx: null, engine: null, dopplerSpeed: dop };
 
-  const row = document.querySelector('#title .actions');
+  const row = document.querySelector('.actions');   /* RUN358H: the row sits in the bottom dock on wide screens */
   btn = document.getElementById('toggle-sound');
   if (!btn && row) { btn = document.createElement('button'); btn.id = 'toggle-sound'; btn.type = 'button'; btn.setAttribute('aria-pressed', 'false');
     btn.title = 'Ambient city sound on or off (M)'; btn.textContent = 'Sound: off'; row.appendChild(btn); }
@@ -21614,14 +21711,14 @@ void main() {
   }
 
   /* ------------------------------------------------------------------ layout and key solving */
-  const titleEl = document.getElementById('title'), sigEl = document.getElementById('signals'), hintEl = document.getElementById('hint');
+  const titleEl = document.getElementById('title'), hintEl = document.getElementById('hint');
   const layout = () => {
     const w = innerWidth, h = innerHeight, narrow = w < 900;
     let x0 = narrow ? 12 : 24, y0 = 24, y1 = h - 24;
     if (narrow) {
       const tr = titleEl && getComputedStyle(titleEl).display !== 'none' ? titleEl.getBoundingClientRect() : null;
-      const sr = sigEl && getComputedStyle(sigEl).display !== 'none' ? sigEl.getBoundingClientRect() : null;
-      y0 = tr && tr.height > 0 ? tr.bottom + 10 : 12; y1 = sr && sr.height > 0 ? sr.top - 10 : h - 12;
+      const bt = window.__HUDBAND358__();   /* RUN358H: the button row, the help line or the debug legend, whichever is highest */
+      y0 = tr && tr.height > 0 ? tr.bottom + 10 : 12; y1 = bt < h ? bt - 10 : h - 12;
       if (y1 - y0 < h * .3) { y0 = Math.min(y0, h * .3); y1 = Math.max(y1, h * .7); }
     }
     return { w, h, x0, x1: w - x0, y0, y1 };
@@ -21800,7 +21897,8 @@ void main() {
     if (S.active) {
       const now = performance.now(), wallDt = Math.min(.1, Math.max(0, (now - S.lastWall) / 1000)); S.lastWall = now;
       let tau;
-      if (S.manual !== null) tau = S.manual;
+      if (S.hold) tau = 0;   /* RUN358O: the opening waits on its first frame */
+      else if (S.manual !== null) tau = S.manual;
       else if (simPaused || S.frozen) { S.tau += wallDt; tau = S.tau; }
       else { tau = TV() - S.tv0; S.tau = tau; }
       if (tau >= S.total) { finish(); return upd0.apply(null, arguments); }
@@ -21839,22 +21937,49 @@ void main() {
   };
   const stop = reason => {
     if (!S.active) return;
-    S.active = false; API.active = false; markButtons(false); API.last = reason;
+    S.active = false; API.active = false; S.hold = false; markButtons(false); API.last = reason;
     if (reason === 'done') { controls.enabled = true; overviewView(); } else handBack();
   };
   const finish = () => stop('done');
   API.start = start; API.stop = stop;
-  API.relayout = () => { if (!S.active) return; const tau = S.manual !== null ? S.manual : S.tau; materialise(S.start); setCopy(COPY); applyAt(clamp(tau, 0, S.total)); };
+  /* RUN358O: the opening move. The page opens on the KURO stand and pulls back to the Overview in 6.6 s: two keys of the Tour's own KURO shot (landscape) or of the closer portrait start (its keys
+     come from the still's placement script, so the loading picture and the first live frame are one view), then the Tour's own end shot onto the Overview. With hold: true it waits on its first
+     frame until release() (the page calls it when the loading picture has gone). Any input hands the controls back where the camera is, as in the Tour; a natural end is the Overview.
+     Nothing runs with reduced motion. Camera only: the simulation is not touched. */
+  const openingSpecs = () => {
+    const hold = 1.2, trans = 4.6, PS = window.__POSTER355__, tall = innerWidth <= innerHeight && PS && PS.openSpec ? PS.openSpec.tall : null;
+    const kk = tall ? [{ t: 0, P: new V3(...tall.K.P), az: tall.az, el: tall.el, hw: tall.K.hw, hh: tall.K.hh }, { t: hold, P: new V3(...tall.K2.P), az: tall.K2.az, el: tall.K2.el, hw: tall.K2.hw, hh: tall.K2.hh }] : SHOTS.kuro.keys(-SHOTS.kuro.trans, hold);
+    return [kk[0], kk[1], { t: hold + trans, ov: 1, push: 1.03 }, { t: hold + trans + .8, ov: 1, push: 1 }];
+  };
+  const openingBuild = () => {
+    S.L = layout(); const av = activeView; activeView = 'overview'; S.ov = dryOverview(); activeView = av;
+    const specs = openingSpecs(); S.start = specs[0]; S.specs = specs; S.total = specs[specs.length - 1].t; S.ch = channelsOf(specs, S.L, S.ov);
+  };
+  API.opening = opts => {
+    opts = opts || {};
+    if (S.active || rmq.matches) return false;
+    settleOrbitBeforePreset58();
+    S.manual = null; S.frozen = !!simPaused; S.tv0 = TV(); S.tau = 0; S.lastWall = performance.now(); S.hold = !!opts.hold;
+    S.plan = { seq: [], blockExtra: 0, endS: 0, opening: true };
+    openingBuild();
+    S.active = true; API.active = true; activeView = 'tour';
+    controls.minPolarAngle = .05; controls.maxPolarAngle = 1.55; controls.minZoom = .05; controls.enabled = false;
+    applyAt(0);
+    return true;
+  };
+  API.release = () => { if (!S.active || !S.hold) return; S.hold = false; S.frozen = !!simPaused; S.tv0 = TV(); S.tau = 0; S.lastWall = performance.now(); };
+  API.relayout = () => { if (!S.active) return; const tau = S.hold ? 0 : S.manual !== null ? S.manual : S.tau; if (S.plan && S.plan.opening) openingBuild(); else { materialise(S.start); setCopy(COPY); } applyAt(clamp(tau, 0, S.total)); };
   API.apply = tau => { applyAt(tau); };
   API.timeline = () => { const P = S.plan || {}; return { total: S.total, seq: P.seq, Qt: P.Qt, Qd: P.Qd, Qa: P.Qa, filler: P.filler, ext: P.ext, blockExtra: P.blockExtra, docks: P.tabs && P.tabs.docks, tv0: S.tv0, frozen: S.frozen, planMs: S.planMs }; };
 
   /* ------------------------------------------------------------------ input */
   const startSoon = () => requestAnimationFrame(() => requestAnimationFrame(() => start()));
-  btn.addEventListener('click', () => { if (S.active) stop('button'); else startSoon(); });
+  btn.addEventListener('click', () => { if (S.active) { const op = !!(S.plan && S.plan.opening); stop('button'); if (op) startSoon();   /* RUN358O: pressed during the opening move, Tour starts the Tour */ } else startSoon(); });
   const onInput = e => { if (!S.active || S.manual !== null) return; if (e.target && e.target.closest && e.target.closest('#tour355')) return; stop(e.type); };
   window.addEventListener('pointerdown', onInput, { capture: true, passive: true });
   window.addEventListener('touchstart', onInput, { capture: true, passive: true });
   window.addEventListener('wheel', onInput, { capture: true, passive: true });
+  window.addEventListener('click', onInput, { capture: true, passive: true });   /* RUN358O: a click that arrives without a pointer event (assistive tools, scripts) stops the move too, before its own action runs */
   window.addEventListener('keydown', e => {
     if (e.isComposing || (e.target && (e.target.isContentEditable || /input|textarea/i.test(e.target.tagName)))) return;
     if (/^(Shift|Control|Alt|Meta|CapsLock)$/.test(e.key || '')) return;
@@ -22386,7 +22511,7 @@ function fitCityView() {
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.height > 0;
   }).map(el => el.getBoundingClientRect());
   const topRects = visibleRects(['title', 'stats']);
-  const bottomRects = visibleRects(['signals', 'hint']);
+  const bottomRects = visibleRects(['signals', 'hint', 'dock358']);
   const top = w >= 900 ? 24 : (topRects.length ? Math.max(...topRects.map(rect => rect.bottom)) + 12 : 12);
   const bottom = bottomRects.length ? h - Math.min(...bottomRects.map(rect => rect.top)) + 12 : 12;
   const usableHeight = Math.max(h * 0.25, h - top - bottom);
@@ -22462,7 +22587,7 @@ function fitDistrictView() {
 
   const w=innerWidth, h=innerHeight;
   const top=w >= 900 ? 24 : document.getElementById('title').getBoundingClientRect().bottom + 12;
-  const bottom=h-document.getElementById('signals').getBoundingClientRect().top + 12;
+  const bottom=h-window.__HUDBAND358__() + 12;
   const usableHeight=Math.max(h*.25,h-top-bottom);
   const spanX=Math.max(.01,x1-x0), spanY=Math.max(.01,y1-y0);
   // The modest headroom keeps every selected rooftop in frame while the crop
@@ -22511,7 +22636,7 @@ function focusCinema19() {
   }
   const w=innerWidth,h=innerHeight;
   const top=w>=900?24:document.getElementById('title').getBoundingClientRect().bottom+14;
-  const bottom=h-document.getElementById('signals').getBoundingClientRect().top+14;
+  const bottom=h-window.__HUDBAND358__()+14;
   const usable=Math.max(h*.25,h-top-bottom);
   camera.zoom=Math.min((w-40)*2*VIEW*(w/h)/(w*(x1-x0)),usable*2*VIEW/(h*(y1-y0)))*.84;
   const centerY=top+usable/2;
@@ -22578,6 +22703,12 @@ document.getElementById('toggle-quality').addEventListener('click', () => {
 /* RUN351P: the District crop cannot contain the dragon orbit (about 110 m wide), so a narrow PORTRAIT screen now opens on the Overview, whose solver reserves the whole orbit,
    the koi ring and the NOVA figure; a narrow landscape window (rare) keeps the old District opening. Desktop and tablet paths are unchanged. */
 if (window.matchMedia('(max-width: 600px)').matches && innerHeight <= innerWidth) fitDistrictView(); else overviewView();
+/* RUN358O: the opening move (see the Tour block). The camera goes to the move's first frame now, before the first drawn frame, and waits there under the loading picture of the same view; the move
+   starts on the frame the picture has gone. window.__OPEN358__ (early script) is false with reduced motion, with ?open=0 and in the narrow landscape window that opens on the District view. */
+if (window.__OPEN358__ && window.__TOUR355 && window.__TOUR355.opening && window.__TOUR355.opening({ hold: true })) {
+  const P = window.__POSTER353__, T = window.__TOUR355;
+  if (P && !P.tDrop && document.getElementById('poster353')) P.onDrop = () => T.release(); else T.release();
+}
 
 // prove the scene actually built
 console.log('[corner-block] ready', {
