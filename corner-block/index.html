@@ -19189,10 +19189,10 @@ async function run323aSky() {
      The airship is full size and full quality. It flies straight legs at 2 m/s and jumps between them with a hologram break-up:
        0.5 s of scan-line drop-out, rows that jump sideways, flicker and a cool tint; 0.1 s gone; a 0.25 s snap back with a faint flash (weaker than its own light strips).
      Landscape: two legs, both heading +x, so the ad screen faces the viewer. Leg 1 = the front-left edge at 9.5 m (in front of the plinth wall). Leg 2 = the back-right edge
-       at 33 m (open sky right of the pagoda). It never turns, never crosses the monorail and never passes the koi. A jump after 36 s, then after 16 s.
+       at 33 m (open sky right of the pagoda). It never turns, never crosses the monorail and never passes the koi. A jump after 32.5 s, then after 16 s.
      Portrait (chosen at load): one lap round the front: the front-left edge, the front corner (side-on), a short piece of the front-right edge that stops before the monorail;
        then one jump back. A jump every 32 s.
-     Frame rule (every view, every zoom): the airship is shown only on the stretch of a leg where its whole body is inside the frame and clear of the title panel. It breaks up
+     Frame rule (every view, every zoom): the airship is shown only on the stretch of a leg where its whole body is inside the frame and clear of the title plate and the button row. It breaks up
        0.5 s before that stretch ends and snaps back where it starts, so no view shows it cut by a frame edge. In a close-up smaller than the airship the rule relaxes.
      ?air=in restores the Run355T airship exactly (the loop over the block, no jumps). Tuning switches, not used by the page itself: ?tpy ?tpz (height and distance of leg 1). */
   const TPQ = new URLSearchParams(location.search), AIR_IN = TPQ.get('air') === 'in', AIR_TALL = innerHeight > innerWidth * 1.15, TPN = (k, d) => { const v = parseFloat(TPQ.get(k)); return isFinite(v) ? v : d; };
@@ -19225,7 +19225,7 @@ async function run323aSky() {
       o[0] = pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k; o[1] = pts[lo][1] + (pts[hi][1] - pts[lo][1]) * k; o[2] = pts[lo][2] + (pts[hi][2] - pts[lo][2]) * k; };
     return { L, T: L / TPV, at, tour }; };
   const TPL = AIR_TALL ? [tpLeg([[[3, TPY, TPZ], [32, TPY, TPZ]], [32, 32, TPZ - 32, 90, 0, TPY], [[TPZ, TPY, 32], [TPZ, TPY, 18]]], true)]
-                       : [tpLeg([[[-38, TPY, TPZ], [34, TPY, TPZ]]], true), tpLeg([[[10, 33, -45], [42, 33, -45]]], true)];
+                       : [tpLeg([[[-38, TPY, TPZ], [27, TPY, TPZ]]], true),      /* merge: 27, was 34. With the first10 button row at the bottom of the screen the hull dipped into the row over its last metres */ tpLeg([[[10, 33, -45], [42, 33, -45]]], true)];
   const TPC = TPL.reduce((a, l) => a + l.T + TPG, 0), TP0 = AIR_TALL ? 20.35 : 6.0;      /* at city time 0: portrait = side-on at the front corner; landscape = 12 m into leg 1 */
   const TA = [0, 0, 0], TB = [0, 0, 0], TC = [0, 0, 0], tpHash = n => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
   const tpPose = (t, P) => {       /* the timetable only (no camera): where the airship is at city time t. The camera tour reads it too. */
@@ -19240,12 +19240,12 @@ async function run323aSky() {
   /* the hull as 22 points in its own frame (x forward, y up, z to the ad-screen side): nose, tail, four rings, the tail fins. A box would be too wide at the corners. */
   const TPH = [17.8, 0, 0, -18.4, 0, 0, -15, 0, 8.1, -15, 0, -8.1, -15, 6.4, 0, -15, -6.4, 0]; for (const lx of [-13, -5, 4, 12]) TPH.push(lx, 6.9, 0, lx, -7.8, 0, lx, 0, 6.5, lx, 0, -6.5);
   const tpIn = (leg, sd, ex, ey) => {       /* is the whole airship inside the frame, and clear of the title panel, sd metres along the leg */
-    leg.at(sd - 6, TA); leg.at(sd, TB); leg.at(sd + 6, TC); const fl = Math.hypot(TC[0] - TA[0], TC[2] - TA[2]) || 1, cx = (TC[0] - TA[0]) / fl, cz = (TC[2] - TA[2]) / fl; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    leg.at(sd - 6, TA); leg.at(sd, TB); leg.at(sd + 6, TC); const fl = Math.hypot(TC[0] - TA[0], TC[2] - TA[2]) || 1, cx = (TC[0] - TA[0]) / fl, cz = (TC[2] - TA[2]) / fl; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, hit = false;
     for (let k = 0; k < TPH.length; k += 3) { const lx = TPH[k], ly = TPH[k + 1], lz = TPH[k + 2]; TW.v.set(TB[0] + lx * cx - lz * cz, TB[1] + ly, TB[2] + lx * cz + lz * cx).applyMatrix4(TW.vp);
-      if (TW.v.x < x0) x0 = TW.v.x; if (TW.v.x > x1) x1 = TW.v.x; if (TW.v.y < y0) y0 = TW.v.y; if (TW.v.y > y1) y1 = TW.v.y; }
+      if (TW.v.x < x0) x0 = TW.v.x; if (TW.v.x > x1) x1 = TW.v.x; if (TW.v.y < y0) y0 = TW.v.y; if (TW.v.y > y1) y1 = TW.v.y; if (TW.hud) for (const h of TW.hud) if (TW.v.x > h[0] - ex && TW.v.x < h[1] + ex && TW.v.y > h[2] - ey && TW.v.y < h[3] + ey) hit = true; }
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, wx = Math.min((x1 - x0) / 2 + ex, .5), wy = Math.min((y1 - y0) / 2 + ey, .5);      /* a close-up smaller than the airship: its centre must be in the middle half */
     if (Math.abs(mx) + wx > 1 || Math.abs(my) + wy > 1) return false;
-    const h = TW.hud; if (h && wx < .5 && wy < .5) for (let lx = -15; lx <= 15; lx += 6) { TW.v.set(TB[0] + lx * cx, TB[1], TB[2] + lx * cz).applyMatrix4(TW.vp); if (TW.v.x > h[0] - 5.5 * ex && TW.v.x < h[1] + 5.5 * ex && TW.v.y > h[2] - 5 * ey && TW.v.y < h[3] + 5 * ey) return false; }
+    if (hit && wx < .5 && wy < .5) return false;      /* merge: a point of the hull is on the title plate or the button row (1.5 m of margin) */
     return true; };
   const tpEdge = (leg, out, inn, ex, ey) => { for (let k = 0; k < 5; k++) { const m = (out + inn) / 2; if (tpIn(leg, m, ex, ey)) inn = m; else out = m; } return inn; };
   const tpWindow = (leg, sd, cam) => {      /* TW.a .. TW.b: the first stretch of this leg, not yet behind the airship, where it is whole in frame; TW.ok false when none is 8 m long */
@@ -19256,7 +19256,7 @@ async function run323aSky() {
       if (b - a >= 8 && b > sd + TPO * TPV) { TW.a = a; TW.b = b; TW.ok = true; return; } } };
   const tpFrame = (t, cam, rt, r) => {      /* called once per frame for the main camera: poses the airship, drives the break-up, returns whether it is drawn */
     const P = tpPose(t), leg = TPL[P.leg], now = performance.now();
-    if (now - TW.hudT > 1000 || now < TW.hudT) { TW.hudT = now; const el = document.getElementById('title'), q = el && el.getBoundingClientRect(); TW.hud = q && q.width > 0 && q.height > 0 ? [q.left / innerWidth * 2 - 1, q.right / innerWidth * 2 - 1, 1 - q.bottom / innerHeight * 2, 1 - q.top / innerHeight * 2] : null; }
+    if (now - TW.hudT > 1000 || now < TW.hudT) { TW.hudT = now; TW.hud = []; for (const id of ['title', 'dock358']) { const el = document.getElementById(id), q = el && el.getBoundingClientRect(); if (q && q.width > 0 && q.height > 0) TW.hud.push([q.left < 60 ? -2 : q.left / innerWidth * 2 - 1, innerWidth - q.right < 60 ? 2 : q.right / innerWidth * 2 - 1, innerHeight - q.bottom < 60 ? -2 : 1 - q.bottom / innerHeight * 2, q.top < 60 ? 2 : 1 - q.top / innerHeight * 2]); } }      /* merge: the title plate and the button row of the first10 HUD */
     TW.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); tpWindow(leg, P.s, cam);
     /* the break-up runs on the wall clock, so it also plays when the city is paused and a view change pushes the airship out of the frame */
     const want = TW.ok && !P.gap && P.s >= TW.a && P.s + TPO * TPV <= TW.b, ts = now / 1000, dw = ts - TW.lastW, dt = t - TW.lastT; TW.lastW = ts; TW.lastT = t;
