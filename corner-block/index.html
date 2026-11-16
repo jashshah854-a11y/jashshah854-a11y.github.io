@@ -19271,6 +19271,9 @@ async function run323aSky() {
     SU.uT.value = t; UA.uT323.value = t; UBK.value = (t % 1.7) < .13 ? 1 : .1;
     const H = rt ? rt.height : r.getDrawingBufferSize(TW.v2).y, W = rt ? rt.width : r.getDrawingBufferSize(TW.v2).x, ppm = cam.isOrthographicCamera ? H * cam.zoom / (cam.top - cam.bottom) : H / 60;
     TPU.uTpS.value = Math.max(2, .32 * ppm); TPU.uTpB.value = ppm < 8.6 ? 3 : 5; TPU.uTpH.value = H; TPU.uTp.value.set(k, amp * ppm * 2 / W, n % 97, w); return true; };
+  /* RUN368A (owner 2026-11-15): the airship is taken out of the sky. It is not drawn for any visitor, and the camera tour has no airship shot. Nothing of it is deleted:
+     ?air=1 shows the teleporting airship again, ?air=in the Run355T airship. */
+  const AIR_OFF = !AIR_IN && TPQ.get('air') !== '1'; AB.off = AIR_OFF;
   if (!AIR_IN) AB.pose = tpPose; AB.out = !AIR_IN; AB.tall = AIR_TALL; AB.tp = { legs: TPL, cycle: TPC, V: TPV, phase: TP0, state: TW };
   root.rotation.order = 'YZX';
   const placeAirship = t => {
@@ -19359,7 +19362,7 @@ async function run323aSky() {
   // main camera only; hidden (and not posed) when the view is nearly straight down
   const prevScene = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, cam, rt, a5, a6) {
-    if (cam === mainCam) { let vis = controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis && !AIR_IN) vis = tpFrame(sim.t, cam, rt, r); if (vis !== root.visible) root.visible = vis; if (vis && AIR_IN) placeAirship(sim.t); weather(sim.t); }
+    if (cam === mainCam) { let vis = !AIR_OFF && controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis && !AIR_IN) vis = tpFrame(sim.t, cam, rt, r); if (vis !== root.visible) root.visible = vis; if (vis && AIR_IN) placeAirship(sim.t); weather(sim.t); }
     if (prevScene) prevScene.call(this, r, s, cam, rt, a5, a6);
   };
   window.__RAIN349__ = RAIN349; window.__AIRSHIP323A__ = AB; window.__WEATHER323A__ = { intensity, flashAt, events: () => { genEv(1000); return ev.slice(0, 12).map(e => e.t); }, state: W3, quad, lights, rim: rimL, pulses: evPulses, qu: QU };
@@ -22332,7 +22335,7 @@ void main() {
   };
   const dragonOK = () => !!(dragonObj && dragonObj.material && dragonObj.material.uniforms && dragonObj.material.uniforms.uPT && window.__DRAGON_ON__ !== false);
   const AB = () => window.__AIRSHIP323A__;
-  const airOK = () => { const a = AB(); return !!(a && a.pose && a.root) && CFG.quality !== 'low'; };   /* Quality low hides the airship */
+  const airOK = () => { const a = AB(); return !!(a && a.pose && a.root) && !a.off && CFG.quality !== 'low'; };   /* Quality low hides the airship */
   const _ap = { x: 0, y: 0, z: 0, yaw: 0, roll: 0, pitch: 0 };
   const T331 = () => { const T = window.__TRAIN331; return T && T.legAt && T.pos ? T : null; };
   const tvOf = t => S.frozen ? S.tv0 : S.tv0 + t;
