@@ -19185,6 +19185,93 @@ async function run323aSky() {
     P.roll = clamp(turn * 1.6, -.06, .06) + .012 * Math.sin(t * .5); P.pitch = .012 * Math.sin(t * .27 + .6); return P;
   };
   const AB = { root, A, RR, Q0, HALT, V, S0, TOT, pose: poseAt };
+  /* RUN365T_TELEPORT (owner 2026-11-15: "The blimp moves around normally but then teleports, like instant travel ... goes poof and comes out or flashes on the other side").
+     The airship is full size and full quality. It flies straight legs at 2 m/s and jumps between them with a hologram break-up:
+       0.5 s of scan-line drop-out, rows that jump sideways, flicker and a cool tint; 0.1 s gone; a 0.25 s snap back with a faint flash (weaker than its own light strips).
+     Landscape: two legs, both heading +x, so the ad screen faces the viewer. Leg 1 = the front-left edge at 9.5 m (in front of the plinth wall). Leg 2 = the back-right edge
+       at 33 m (open sky right of the pagoda). It never turns, never crosses the monorail and never passes the koi. A jump after 36 s, then after 16 s.
+     Portrait (chosen at load): one lap round the front: the front-left edge, the front corner (side-on), a short piece of the front-right edge that stops before the monorail;
+       then one jump back. A jump every 32 s.
+     Frame rule (every view, every zoom): the airship is shown only on the stretch of a leg where its whole body is inside the frame and clear of the title panel. It breaks up
+       0.5 s before that stretch ends and snaps back where it starts, so no view shows it cut by a frame edge. In a close-up smaller than the airship the rule relaxes.
+     ?air=in restores the Run355T airship exactly (the loop over the block, no jumps). Tuning switches, not used by the page itself: ?tpy ?tpz (height and distance of leg 1). */
+  const TPQ = new URLSearchParams(location.search), AIR_IN = TPQ.get('air') === 'in', AIR_TALL = innerHeight > innerWidth * 1.15, TPN = (k, d) => { const v = parseFloat(TPQ.get(k)); return isFinite(v) ? v : d; };
+  const TPU = { uTp: { value: new T.Vector4(0, 0, 0, 0) }, uTpS: { value: 3 }, uTpH: { value: 1080 }, uTpB: { value: 5 } };      /* uTp: x gone 0..1, y row jump (clip units), z time step, w flash */
+  { const HEAD = 'uniform vec4 uTp; uniform float uTpS; uniform float uTpH; uniform float uTpB; float tpH(float x) { return fract(sin(x * 127.1 + 3.7) * 43758.5453); }';
+    const VERT = 'if (uTp.y > 0.0) { float tpRow = floor((gl_Position.y / gl_Position.w * .5 + .5) * uTpH / (uTpS * uTpB)); float tpOn = step(.4, tpH(tpRow * 3.1 + uTp.z * 5.0)); gl_Position.x += (tpH(tpRow * 1.37 + uTp.z * 17.0) - .5) * 2.0 * tpOn * uTp.y * gl_Position.w; }';
+    /* one number per screen row, part of it shared by a band of five rows; odd rows go first, so the middle of the break-up is plain scan lines. The share of rows left falls evenly with uTp.x. */
+    const CUT = 'if (uTp.x > 0.0) { float tpRow = floor(gl_FragCoord.y / uTpS); float tpR = .65 * tpH(tpRow + uTp.z * 13.0) + .35 * tpH(floor(gl_FragCoord.y / (uTpS * uTpB)) * 1.37 + uTp.z * 7.0); tpR = mod(tpRow, 2.0) < 1.0 ? tpR * .6 : .4 + tpR * .6; if (uTp.x > .995 || tpR < uTp.x) discard; }';
+    const TINT = 'if (uTp.x > 0.0 || uTp.w > 0.0) { float tpL = dot(gl_FragColor.rgb, vec3(.3, .6, .1)); vec3 tpC = mix(vec3(.25, .95, 1.0), vec3(1.0, .35, .75), tpH(floor(gl_FragCoord.y / uTpS) * 2.11 + uTp.z * 3.0)); gl_FragColor.rgb = mix(gl_FragColor.rgb, tpC * (tpL * 1.1 + .1), min(1.0, uTp.x * uTp.x * 2.2)) + vec3(.3, .82, 1.0) * uTp.w; }';
+    root.traverse(m => { if (!m.isMesh) return; const mat = m.material;
+      if (mat.isShaderMaterial) { Object.assign(mat.uniforms, TPU);
+        mat.vertexShader = HEAD + '\n' + mat.vertexShader.replace(/\}\s*$/, VERT + ' }');
+        mat.fragmentShader = HEAD + '\n' + mat.fragmentShader.replace('void main() {', 'void main() {\n' + CUT).replace('gl_FragColor = vec4(col * uGain, 1.0);', 'gl_FragColor = vec4(col * uGain, 1.0);\n' + TINT); }
+      else { const old = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+        mat.onBeforeCompile = (sh, r) => { old(sh, r); Object.assign(sh.uniforms, TPU);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + CUT).replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + TINT); };
+        mat.customProgramCacheKey = () => key + '-tp'; }
+      mat.needsUpdate = true; }); }
+  /* ---- the legs. A part is a line [[x, y, z], [x, y, z]] or an arc [cx, cz, r, a0, a1, y] (degrees). tour: the camera tour may take its airship shot on this leg. */
+  const TPV = 2.0, TPO = .5, TPI = .25, TPG = .1, TPY = TPN('tpy', 9.5), TPZ = TPN('tpz', 45);
+  const tpLeg = (parts, tour) => { const pts = [];
+    for (const p of parts) { if (p.length === 2) { const a = p[0], b = p[1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / .5)); for (let i = 0; i <= n; i++) pts.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, a[2] + (b[2] - a[2]) * i / n]); }
+      else for (let i = 0; i <= 60; i++) { const a = (p[3] + (p[4] - p[3]) * i / 60) * Math.PI / 180; pts.push([p[0] + p[2] * Math.cos(a), p[5], p[1] + p[2] * Math.sin(a)]); } }
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+    const L = cum[cum.length - 1], K = pts.length - 1;
+    const at = (s, o) => {        /* the point s metres along the leg; before its start and past its end the leg runs on straight */
+      if (s <= 0 || s >= L) { const i = s <= 0 ? 0 : K, j = s <= 0 ? 1 : K - 1, e = s <= 0 ? -s : s - L, dx = pts[i][0] - pts[j][0], dz = pts[i][2] - pts[j][2], n = Math.hypot(dx, dz); o[0] = pts[i][0] + dx / n * e; o[1] = pts[i][1]; o[2] = pts[i][2] + dz / n * e; return; }
+      let lo = 0, hi = K; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; } const k = (s - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo]);
+      o[0] = pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k; o[1] = pts[lo][1] + (pts[hi][1] - pts[lo][1]) * k; o[2] = pts[lo][2] + (pts[hi][2] - pts[lo][2]) * k; };
+    return { L, T: L / TPV, at, tour }; };
+  const TPL = AIR_TALL ? [tpLeg([[[3, TPY, TPZ], [32, TPY, TPZ]], [32, 32, TPZ - 32, 90, 0, TPY], [[TPZ, TPY, 32], [TPZ, TPY, 18]]], true)]
+                       : [tpLeg([[[-38, TPY, TPZ], [34, TPY, TPZ]]], true), tpLeg([[[10, 33, -45], [42, 33, -45]]], true)];
+  const TPC = TPL.reduce((a, l) => a + l.T + TPG, 0), TP0 = AIR_TALL ? 20.35 : 6.0;      /* at city time 0: portrait = side-on at the front corner; landscape = 12 m into leg 1 */
+  const TA = [0, 0, 0], TB = [0, 0, 0], TC = [0, 0, 0], tpHash = n => { const x = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); };
+  const tpPose = (t, P) => {       /* the timetable only (no camera): where the airship is at city time t. The camera tour reads it too. */
+    P = P || POSE; let tc = (((t + TP0) % TPC) + TPC) % TPC, i = 0; while (i < TPL.length - 1 && tc >= TPL[i].T + TPG) { tc -= TPL[i].T + TPG; i++; }
+    const leg = TPL[i], sd = Math.min(tc, leg.T) * TPV; leg.at(sd - 6, TA); leg.at(sd, TB); leg.at(sd + 6, TC);
+    const fx = TC[0] - TA[0], fz = TC[2] - TA[2], hx = TB[0] - TA[0], hz = TB[2] - TA[2], gx = TC[0] - TB[0], gz = TC[2] - TB[2], turn = Math.atan2(hx * gz - hz * gx, hx * gx + hz * gz);
+    P.x = TB[0]; P.z = TB[2]; P.y = TB[1] + .5 * Math.sin(t * .31) + .3 * Math.sin(t * .13 + 1.7); P.yaw = Math.atan2(-fz, fx);
+    P.roll = clamp(turn * 1.6, -.06, .06) + .012 * Math.sin(t * .5); P.pitch = .012 * Math.sin(t * .27 + .6);
+    P.leg = i; P.s = sd; P.gap = tc > leg.T; P.solid = leg.tour && Math.abs(turn) < .01 && tc > TPI + .4 && tc < leg.T - TPO - .3; return P; };
+  /* ---- the frame rule */
+  const TW = { vp: new T.Matrix4(), v: new T.Vector3(), v2: new T.Vector2(), a: 0, b: 0, ok: false, kv: 1, lastT: -1e9, lastW: -1e9, tIn: -1e9, hud: null, hudT: -1e9, k: 0 };
+  /* the hull as 22 points in its own frame (x forward, y up, z to the ad-screen side): nose, tail, four rings, the tail fins. A box would be too wide at the corners. */
+  const TPH = [17.8, 0, 0, -18.4, 0, 0, -15, 0, 8.1, -15, 0, -8.1, -15, 6.4, 0, -15, -6.4, 0]; for (const lx of [-13, -5, 4, 12]) TPH.push(lx, 6.9, 0, lx, -7.8, 0, lx, 0, 6.5, lx, 0, -6.5);
+  const tpIn = (leg, sd, ex, ey) => {       /* is the whole airship inside the frame, and clear of the title panel, sd metres along the leg */
+    leg.at(sd - 6, TA); leg.at(sd, TB); leg.at(sd + 6, TC); const fl = Math.hypot(TC[0] - TA[0], TC[2] - TA[2]) || 1, cx = (TC[0] - TA[0]) / fl, cz = (TC[2] - TA[2]) / fl; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let k = 0; k < TPH.length; k += 3) { const lx = TPH[k], ly = TPH[k + 1], lz = TPH[k + 2]; TW.v.set(TB[0] + lx * cx - lz * cz, TB[1] + ly, TB[2] + lx * cz + lz * cx).applyMatrix4(TW.vp);
+      if (TW.v.x < x0) x0 = TW.v.x; if (TW.v.x > x1) x1 = TW.v.x; if (TW.v.y < y0) y0 = TW.v.y; if (TW.v.y > y1) y1 = TW.v.y; }
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, wx = Math.min((x1 - x0) / 2 + ex, .5), wy = Math.min((y1 - y0) / 2 + ey, .5);      /* a close-up smaller than the airship: its centre must be in the middle half */
+    if (Math.abs(mx) + wx > 1 || Math.abs(my) + wy > 1) return false;
+    const h = TW.hud; if (h && wx < .5 && wy < .5) for (let lx = -15; lx <= 15; lx += 6) { TW.v.set(TB[0] + lx * cx, TB[1], TB[2] + lx * cz).applyMatrix4(TW.vp); if (TW.v.x > h[0] - 5.5 * ex && TW.v.x < h[1] + 5.5 * ex && TW.v.y > h[2] - 5 * ey && TW.v.y < h[3] + 5 * ey) return false; }
+    return true; };
+  const tpEdge = (leg, out, inn, ex, ey) => { for (let k = 0; k < 5; k++) { const m = (out + inn) / 2; if (tpIn(leg, m, ex, ey)) inn = m; else out = m; } return inn; };
+  const tpWindow = (leg, sd, cam) => {      /* TW.a .. TW.b: the first stretch of this leg, not yet behind the airship, where it is whole in frame; TW.ok false when none is 8 m long */
+    const o = cam.isOrthographicCamera, ex = o ? 3 * cam.zoom / (cam.right - cam.left) : .03, ey = o ? 3 * cam.zoom / (cam.top - cam.bottom) : .03, N = Math.ceil(leg.L / 2), d = leg.L / N; let ra = -1; TW.ok = false;      /* ex, ey: 1.5 m of margin */
+    for (let i = 0; i <= N + 1; i++) { const inn = i <= N && tpIn(leg, d * i, ex, ey);
+      if (inn) { if (ra < 0) ra = i; continue; } if (ra < 0) continue;
+      const a = ra > 0 ? tpEdge(leg, d * (ra - 1), d * ra, ex, ey) : 0, b = i <= N ? tpEdge(leg, d * i, d * (i - 1), ex, ey) : leg.L; ra = -1;
+      if (b - a >= 8 && b > sd + TPO * TPV) { TW.a = a; TW.b = b; TW.ok = true; return; } } };
+  const tpFrame = (t, cam, rt, r) => {      /* called once per frame for the main camera: poses the airship, drives the break-up, returns whether it is drawn */
+    const P = tpPose(t), leg = TPL[P.leg], now = performance.now();
+    if (now - TW.hudT > 1000 || now < TW.hudT) { TW.hudT = now; const el = document.getElementById('title'), q = el && el.getBoundingClientRect(); TW.hud = q && q.width > 0 && q.height > 0 ? [q.left / innerWidth * 2 - 1, q.right / innerWidth * 2 - 1, 1 - q.bottom / innerHeight * 2, 1 - q.top / innerHeight * 2] : null; }
+    TW.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); tpWindow(leg, P.s, cam);
+    /* the break-up runs on the wall clock, so it also plays when the city is paused and a view change pushes the airship out of the frame */
+    const want = TW.ok && !P.gap && P.s >= TW.a && P.s + TPO * TPV <= TW.b, ts = now / 1000, dw = ts - TW.lastW, dt = t - TW.lastT; TW.lastW = ts; TW.lastT = t;
+    if (!(dw >= 0 && dw < .25) || !(dt > -1e-6 && dt < .25)) TW.kv = want ? 0 : 1;                      /* first frame, or a clock jumped: no effect, just there or not */
+    else if (want) { if (TW.kv >= 1) TW.tIn = ts; TW.kv = Math.max(0, TW.kv - dw / TPI); }
+    else TW.kv = Math.min(1, TW.kv + dw / TPO);
+    const q = TW.kv, n = Math.floor(ts * 30 + .5); TW.k = q;
+    if (q >= 1) { TPU.uTp.value.set(0, 0, 0, 0); return false; }
+    let k = 0, amp = 0; if (q > 0) { if (want) { k = .92 * Math.pow(q, 1.6); amp = 4.5 * q; } else { k = q > .97 ? 1 : Math.min(.97, Math.pow(q, 1.4) + (q > .15 && tpHash(n) > .6 ? .14 : 0)); amp = 1.2 + 5.5 * q; }      /* q^1.4: about half the rows are still there at 0.3 s, a quarter at 0.4 s */ }
+    const w = ts >= TW.tIn && ts - TW.tIn < 1 ? .28 * Math.exp(-(ts - TW.tIn) / .25) : 0;      /* the flash: a cool wash that is still there when the hull has re-formed (0.1 at 0.25 s), gone by 1 s; far under the light strips */
+    root.position.set(P.x, P.y, P.z); root.rotation.set(P.roll, P.yaw, P.pitch); root.updateMatrixWorld(true);       /* same frame: after a jump it must not be drawn once at the old place */
+    SU.uT.value = t; UA.uT323.value = t; UBK.value = (t % 1.7) < .13 ? 1 : .1;
+    const H = rt ? rt.height : r.getDrawingBufferSize(TW.v2).y, W = rt ? rt.width : r.getDrawingBufferSize(TW.v2).x, ppm = cam.isOrthographicCamera ? H * cam.zoom / (cam.top - cam.bottom) : H / 60;
+    TPU.uTpS.value = Math.max(2, .32 * ppm); TPU.uTpB.value = ppm < 8.6 ? 3 : 5; TPU.uTpH.value = H; TPU.uTp.value.set(k, amp * ppm * 2 / W, n % 97, w); return true; };
+  if (!AIR_IN) AB.pose = tpPose; AB.out = !AIR_IN; AB.tall = AIR_TALL; AB.tp = { legs: TPL, cycle: TPC, V: TPV, phase: TP0, state: TW };
   root.rotation.order = 'YZX';
   const placeAirship = t => {
     const p = poseAt(t); root.position.set(p.x, p.y, p.z); root.rotation.set(p.roll, p.yaw, p.pitch);
@@ -19272,7 +19359,7 @@ async function run323aSky() {
   // main camera only; hidden (and not posed) when the view is nearly straight down
   const prevScene = scene.onBeforeRender;
   scene.onBeforeRender = function (r, s, cam, rt, a5, a6) {
-    if (cam === mainCam) { const vis = controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis !== root.visible) root.visible = vis; if (vis) placeAirship(sim.t); weather(sim.t); }
+    if (cam === mainCam) { let vis = controls.getPolarAngle() > .6 && CFG.quality !== 'low'; if (vis && !AIR_IN) vis = tpFrame(sim.t, cam, rt, r); if (vis !== root.visible) root.visible = vis; if (vis && AIR_IN) placeAirship(sim.t); weather(sim.t); }
     if (prevScene) prevScene.call(this, r, s, cam, rt, a5, a6);
   };
   window.__RAIN349__ = RAIN349; window.__AIRSHIP323A__ = AB; window.__WEATHER323A__ = { intensity, flashAt, events: () => { genEv(1000); return ev.slice(0, 12).map(e => e.t); }, state: W3, quad, lights, rim: rimL, pulses: evPulses, qu: QU };
@@ -21236,7 +21323,7 @@ await (async function run340hHolo() {
   const P = window.__HOLO340 = { ok: false };
   try {
     const qs = new URLSearchParams(location.search);
-    if (qs.get('holo340') === '0') { P.off = true; return; }
+    if (qs.get('holo340') !== '1') { P.off = true; return; }      /* RUN364C_CALM (owner 2026-11-15): the roof hologram is cut for the calmer view. Nothing of it is fetched or built: no figure, pad, LED ring or light shaft. ?holo340=1 shows it again. */
     const qn = (k, d) => { const v = parseFloat(qs.get(k)); return isFinite(v) ? v : d; };
     const ROOF_Y = qn('h340roof', 34.9), LEG_H = 3.0, SX = qn('h340x', 22.5), SY = qn('h340y', ROOF_Y + LEG_H), SZ = qn('h340z', -21.7), HT = qn('h340h', 28), YAW0 = qn('h340yaw', Math.PI / 4), GAIN = qn('h340g', .50), PRE = qn('h340pre', 1) > 0;
     const R_SHAFT_TOP = 1.5, R_SHAFT_BOT = 2.3, SHAFT_H = 11, MODEL_H = 1.975, FEET = .012, BASE_TOP = 1.05, S = HT / (MODEL_H - FEET);
@@ -22269,7 +22356,12 @@ void main() {
     }),
     airship: sampled('airship', 2.4, 2.2, .6, (t, u) => {
       const p = AB().pose(tvOf(t), _ap);
-      return { P: new V3(p.x, p.y - .5, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26, hh: 13 };
+      if (!AB().out) return { P: new V3(p.x, p.y - .5, p.z), az: (48 + 10 * u) * E, el: .20 + .06 * u, hw: 26, hh: 13 };
+      /* RUN365T_TELEPORT: the airship close up with the lit city behind it. The camera stands on the side of the ad screen, 30 degrees toward the nose, almost level with the hull,
+         so the hull stays above the lettering on the plinth wall. Portrait: face-on to the airship's side, pulled back until the whole block and the whole airship fit the width. */
+      if (AB().tall) { const fx = Math.cos(p.yaw), fz = -Math.sin(p.yaw), sa = p.x * fx + p.z * fz, a = Math.min(-34, sa - 19.5), b = Math.max(34, sa + 19.5), c = (a + b) / 2;
+        return { P: new V3(fx * c, 24, fz * c), az: Math.atan2(fx, -fz) - (3 - 6 * u) * E, el: .18, hw: (b - a) / 2 / .91, hh: 20 }; }
+      return { P: new V3(p.x, p.y + .5, p.z), az: Math.atan2(Math.cos(p.yaw), Math.sin(p.yaw)) - (30 - 8 * u) * E, el: .14 + .02 * u, hw: 27, hh: 14 };
     }),
     block: { id: 'block', trans: 1.6, hold: .8, keys: (S0, hd) => [{ t: S0 + 1.6, ov: 1 }, { t: S0 + 1.6 + hd, ov: 1, push: 1.03 }] },
     end: { id: 'end', trans: 3.0, hold: .8, keys: (S0, hd) => [{ t: S0 + 3.0, ov: 1, push: 1.03 }, { t: S0 + 3.0 + hd, ov: 1, push: 1.0 }] }
@@ -22295,7 +22387,7 @@ void main() {
     for (let i = 0; i < n; i++) {
       const t0 = i * STEP;
       if (dOK) { let ok = 0, cnt = 0; const hd = SHOTS.dragon; for (let k = hd.trans; k <= hd.trans + hd.hold; k += .4) { dragonHead(tvOf(t0 + k), p); const a = Math.atan2(p.z - RING.z, p.x - RING.x); cnt++; if (Math.abs(wrapPi(a - 45 * DEG)) <= 90 * DEG) ok++; } tabs.Qd[i] = ok / cnt; }
-      if (aOK) { let ok = 0, cnt = 0; const sh = SHOTS.airship; for (let k = sh.trans; k <= sh.trans + sh.hold; k += .4) { const pp = AB().pose(tvOf(t0 + k), _ap); cnt++; if (Math.abs(wrapPi(pp.yaw - 45 * DEG)) <= 65 * DEG) ok++; } tabs.Qa[i] = ok / cnt; }
+      if (aOK) { let ok = 0, cnt = 0; const sh = SHOTS.airship; for (let k = sh.trans; k <= sh.trans + sh.hold; k += .4) { const pp = AB().pose(tvOf(t0 + k), _ap); cnt++; if (AB().out ? pp.solid : Math.abs(wrapPi(pp.yaw - 45 * DEG)) <= 65 * DEG) ok++; } tabs.Qa[i] = ok / cnt; }
     }
     return tabs;
   };
