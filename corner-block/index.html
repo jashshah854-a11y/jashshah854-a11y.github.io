@@ -535,7 +535,7 @@ window.__TIER352__ = PHONE352 ? 'phone' : 'full';
    The phone tier takes only what costs nothing: no added draw and no added triangle. The code is in RUN374M_MODELROUND1 (after the capsule block). */
 const MR1 = !/[?&]mr1=0(&|$)/.test(location.search);
 const MR1S = window.__MR1__ = { on: MR1, tier: PHONE352 ? 'phone' : 'full', errors: [], kuroOld: [], kuro: {}, pods: {},
-  wac: { units: [], kinds: {}, addTris: 0, PAINT: [[.50, .44, .32], [.56, .56, .52], [.30, .44, .36], [.28, .36, .46], [.40, .15, .09], [.56, .46, .22], [.26, .29, .17]] } };
+  wac: { units: [], kinds: {}, addTris: 0, PAINT: [[.36, .32, .24], [.40, .40, .37], [.20, .31, .25], [.19, .25, .33], [.30, .11, .07], [.33, .27, .14], [.19, .21, .12]] } };
 /* RUN361_CLOSEUP_A_BEGIN: close-up pass 1, part A (light pools and reflections, compiled into the lit shaders).
    What it adds to every lit material (standard, physical, lambert, phong, toon), with no new shader program, no new define and no change to any material object:
    (1) LIGHT POOLS. One small 3D picture of the block (a light volume) holds the light that the glowing surfaces (neon tubes, lit signs, lit windows) throw on what is near them.
@@ -19876,7 +19876,7 @@ async function run341cBody(added) {
   }
   res.pods = podM.length; res.bays = walkM.length;
 
-  const mr1P = MR1 ? mr1PodPlan(FACES, ROWS) : null;   /* RUN374M: which pods differ in state, and each pod's wear */
+  const mr1P = MR1 ? mr1PodPlan(FACES, ROWS) : null; if (mr1P) podM.forEach((m, i) => mr1PodSeat(m, mr1P, i));   /* RUN374M: which pods differ (state, door type, wear) and how each one sits */
   const aPod = new T.InstancedBufferAttribute(new Float32Array(podM.length * 4), 4);
   for (let i = 0; i < podM.length; i++) aPod.setXYZW(i, seeds[i], mr1P ? mr1P.state[i] : 0, tints[i], mr1P ? mr1P.wear[i] : 0);
   gPod.setAttribute('aPod341', aPod); gGlass.setAttribute('aPod341', aPod);
@@ -19890,8 +19890,8 @@ async function run341cBody(added) {
   // ---------------------------------------------------------------- materials
   const shellMat = patch(new T.MeshStandardMaterial({ color: 0xffffff, roughness: .36, metalness: .22, envMap: ENV_NIGHT, envMapIntensity: .55 }), 'c341shell', {
     vdecl: VDECL, vtx: VTX_POD,
-    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }' + (MR1 ? ' float sn341(float x, float s) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h341(i + s), h341(i + 1.0 + s), f); }' : ''),
-    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;' + (MR1 ? ' { float st341 = sn341(vL341.x * 7.0, vX341.x * 37.0) * .6 + sn341(vL341.x * 19.0, vX341.z * 91.0) * .4; st341 = smoothstep(.35, .8, st341) * smoothstep(-.6, .45, vL341.y) * step(.5, vL341.z); float gb341 = smoothstep(-.2, -.57, vL341.y); diffuseColor.rgb *= mix(vec3(1.0), vec3(.42, .34, .26), clamp(vW341.y * (st341 * .9 + gb341 * .55 + .12), 0.0, .8)); }' : '')]   /* RUN374M: rain streaks and grime, a different amount on every pod */,
+    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }' + (MR1 ? ' float vn341(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = h341(i.x + i.y * 57.0), b = h341(i.x + 1.0 + i.y * 57.0), c = h341(i.x + (i.y + 1.0) * 57.0), d = h341(i.x + 1.0 + (i.y + 1.0) * 57.0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }' : ''),
+    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;' + (MR1 ? ' { vec2 p341 = vec2(vL341.x + vL341.z * .8, vL341.y + vL341.z * .35) + vX341.x * 23.0; float w341 = vW341.y; float nA341 = vn341(p341 * 2.6), nB341 = vn341(p341 * 8.0 + 7.0), nC341 = vn341(p341 * 27.0 + 3.0); float blot341 = smoothstep(.48, .78, nA341 * .65 + nB341 * .35), grime341 = smoothstep(.95, .45, vMask341.r) * .55 + smoothstep(-.22, -.57, vL341.y) * .5 + smoothstep(.3, .57, vL341.y) * step(.6, vL341.z) * .25 * nB341; if (vX341.z > .6) { vec3 bc341 = vX341.z < .76 ? vec3(.30, .40, .50) : (vX341.z < .9 ? vec3(.55, .24, .18) : vec3(.42, .45, .26)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * bc341 * 1.5, smoothstep(-.10, -.13, vL341.y + .05 * (vX341.x - .5))); } diffuseColor.rgb *= mix(vec3(1.0), vec3(.50, .43, .35), clamp(w341 * (grime341 + blot341 * .55), 0.0, .8)); float chip341 = step(.84 - w341 * .1, nC341) * smoothstep(.35, .7, nB341) * w341; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .11, .10), chip341 * .8); }' : '')]   /* RUN374M: grime in the hollows and along the bottom, faded blotches, chipped paint, a painted band on some pods; a different amount on every pod */,
       ['#include <emissivemap_fragment>', `
         vec3 gl341 = mix(vec3(1.0), vC341, .55) * (vS341.y > .0 ? .8 : 1.8);
         totalEmissiveRadiance += gl341 * (vS341.x * .80 + .03) * vMask341.g;
@@ -19982,7 +19982,7 @@ async function run341cBody(added) {
     res.sign = { w: sw, h: sh };
   } catch (e) { console.error('[capsule341] sign failed', e); res.errors.push('sign:' + e); }
 
-  if (MR1) { MR1S.pods.states = [1, 2, 3].map(q => mr1P.state.filter(v => v === q).length);   /* RUN374M: lit cabins behind the open hatches and the things people leave about (desktop tier) */
+  if (MR1) { shellMat.roughness = .82; shellMat.metalness = .03; shellMat.envMapIntensity = .16; MR1S.pods.states = [1, 2, 3].map(q => mr1P.state.filter(v => v === q).length);   /* RUN374M: lit cabins behind the open hatches and the things people leave about (desktop tier) */
     if (!PHONE352) { try { Object.assign(MR1S.pods, mr1PodExtras({ plan: mr1P, podM, FACES, faceInfo, SC, PX, PY, TH, ROWS, scene, added, hooks })); } catch (e) { console.error('[mr1 pods] failed', e); MR1S.errors.push('pods ' + (e && e.message)); } } }
   // the scene hook goes in last, once every mesh exists: a failed GLB load never leaves an empty hook
   const prevScene = scene.onBeforeRender;
@@ -19993,22 +19993,46 @@ async function run341cBody(added) {
 }
 try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.error('[capsule341] failed', e); window.__CAPSULE341__ = { error: String(e) }; }
 /* RUN341C_CAPSULE_END */
-/* RUN374M_MODELROUND1_BEGIN: model round 1 (1 Dec 2026). Three models stop reading as copies; ?mr1=0 gives the page as it was before the round.
+/* RUN374M_MODELROUND1_BEGIN: model round 1 (1 Dec 2026, with the fix round after gate round 1). Three models stop reading as copies; ?mr1=0 gives the page as it was before the round.
    (1) KURO shop figures: the 13 figures built from one figure function (one head, one pair of hands) become 13 different people. Desktop: one people324 cluster (eight bodies,
-       13 palettes, sizes and poses: talking, working, phone, hand on chin, leaning back, at the rail), posed on the visual clock like the terrace people; the five old figure meshes are hidden.
+       13 palettes, sizes and poses: talking, working, phone, hand on chin, leaning back, standing), posed on the visual clock like the terrace people; their trims do not glow; the five old figure meshes are hidden.
        Phone tier: the old meshes stay and get a colour and a size per figure (skin, hair, top, legs) written into their vertices: no added draw, no added triangle.
-   (2) Wall condensers: every unit gets its own age, size (the old slot or smaller), place inside the slot and tilt; five kinds (graphite, aged paint in seven colours, bare steel, matt black, taken down);
-       dead status lights and stopped fans on old units; desktop adds drain hoses, pipe runs, rain hoods, cages, clutter, empty brackets and wall stains (hoses and pipes only in the detailed set above zoom 3.2).
-       Everything is merged into the kit's existing draws; desktop adds two materials (aged paint, stains). Phone tier: kinds, sizes, tilt and colour only, with the kit's own materials.
-   (3) Capsule pods: the grid stays. Every pod gets its own wear (streaks and grime in the shell shader); about a fifth differ in state: hatch open on a lit cabin, out of service (dark, taped), a flickering lamp.
-       Desktop adds one small draw of cabin interiors and one of props (washing lines, towels on rails, shoes, cases, ladders, tape). Phone tier: wear and lamp states only.
-   The functions below are called from the three model blocks; shared state lives in window.__MR1__ (made beside the switch, early in the page). */
+   (2) Wall condensers: every unit gets its own age, size (the old slot or smaller), place inside the slot and tilt; five kinds (graphite, old paint in seven colours, bare steel, matt black, taken down);
+       dead status lights and stopped fans on old units, dirty grilles on part of the others. Desktop: old paint is its own matte material with rust blotches and chipped paint worked out in the shader,
+       plus drain hoses, pipe runs, rain hoods, cages, clutter, empty brackets, and rust and grime that ran down the wall (lit, alpha-blended streaks that follow the wall surface found by rays).
+       Everything but the streaks is merged into the kit's existing draws. Phone tier: kinds, sizes, tilt and colour only, with the kit's own materials.
+   (3) Capsule pods: the grid stays. Both tiers: a matte shell, blotchy grime and chipped paint in a different amount on every pod, a painted band on some, each pod seated a few cm in or out and
+       a little off level, two dark out-of-service pods and four with a flickering lamp. Desktop: real door types as geometry (porthole plate, roller shutter, striped awning, boarded hatch, open hatch on a lit cabin,
+       add-on cooler) and the things people leave about, each hanging from or standing on something (one fixed ladder outside the gantry, washing lines tied to the hanger rods, towels and umbrellas on the rail, shoes):
+       two added draws (cabins, add-ons and props).
+   The functions below are called from the three model blocks; shared state lives in window.__MR1__ (made beside the switch, early in the page). ?mr1dbg=1 paints the wall streaks magenta. */
 function mr1Hash(a, b, c, k) { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + k * 5.3117) * 43758.5453; return s - Math.floor(s); }
-function mr1Col(g, r, gg, b) { const T = THREE, n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = r; a[i * 3 + 1] = gg; a[i * 3 + 2] = b; } g.setAttribute('color', new T.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
+function mr1Col(g, r, gg, b) { const T = THREE, n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = r; a[i * 3 + 1] = gg; a[i * 3 + 2] = b; } g.setAttribute('color', new T.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.index) g.setIndex([...Array(n).keys()]); g.clearGroups(); return g; }
 function mr1Box(X, cx, cy, cz, sx, sy, sz, rgb, rot) { const T = THREE, g = new T.BoxGeometry(sx, sy, sz); if (rot) g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rot[0], rot[1], rot[2]))); g.translate(cx, cy, cz); mr1Col(g, rgb[0], rgb[1], rgb[2]); if (X) g.applyMatrix4(X); return g; }
 function mr1Tube(X, pts, rad, rgb, sides) { const T = THREE, cv = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], p[2])), false, 'catmullrom', .15), g = new T.TubeGeometry(cv, Math.max(3, (pts.length - 1) * 4), rad, sides || 5, false); mr1Col(g, rgb[0], rgb[1], rgb[2]); if (X) g.applyMatrix4(X); return g; }
 
-/* ---------------------------------------------------------------- (2) wall condensers: one unit */
+/* ---------------------------------------------------------------- (2) wall condensers */
+/* old paint (desktop tier): matte, colour in the vertices; aAge (0..1 per vertex) drives rust blotches, runs and chipped paint from noise in page space, so no two units weather alike */
+function mr1AgedMat(c) {
+  const T = c.T, W = MR1S.wac; if (W.agedMat) return W.agedMat;
+  const m = W.agedMat = new T.MeshStandardMaterial({ name: 'rk374-aged', color: 0xffffff, vertexColors: true, roughness: .86, metalness: .02, envMap: c.env, envMapIntensity: .22 });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAge; varying float vAge374; varying vec3 vWp374;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAge374 = aAge; vWp374 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vAge374; varying vec3 vWp374;
+float h374(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float n374(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h374(i), h374(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h374(i + vec3(0.0, 1.0, 0.0)), h374(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(h374(i + vec3(0.0, 0.0, 1.0)), h374(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h374(i + vec3(0.0, 1.0, 1.0)), h374(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ float a374 = vAge374, nA = n374(vWp374 * vec3(9.0, 3.5, 9.0)), nB = n374(vWp374 * 34.0), nC = n374(vWp374 * vec3(60.0, 7.0, 60.0));
+  float rust374 = smoothstep(.74 - a374 * .55, .92 - a374 * .45, nA * .65 + nC * .35);
+  diffuseColor.rgb *= .78 + .34 * nA;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .13, .05) * (.55 + .9 * nB), rust374 * .92);
+  float chip374 = step(.88 - a374 * .12, nB) * (1.0 - rust374); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .24, .23), chip374 * .75); }`);
+  };
+  m.customProgramCacheKey = () => 'rk374-aged-v2'; return m;
+}
 function mr1WacUnit(c, nm, M) {
   const T = c.T, W = MR1S.wac, e = M.elements, px = e[12], py = e[13], pz = e[14], h = k => mr1Hash(px, py, pz, k), phone = MR1S.tier === 'phone';
   let near = null, nd = 9; for (const u of W.units) { const d = Math.hypot(u.p[0] - px, u.p[1] - py, u.p[2] - pz); if (d < 1.3 && d < nd) { nd = d; near = u; } }
@@ -20019,117 +20043,139 @@ function mr1WacUnit(c, nm, M) {
   const rz = h(6) < (kind === 'aged' ? .5 : .2) ? (h(7) - .5) * .13 : (h(7) - .5) * .02, rx = kind === 'aged' ? .015 + .05 * h(8) : 0;
   const M2 = new T.Matrix4().multiplyMatrices(M, new T.Matrix4().compose(new T.Vector3(dx, dy, 0), new T.Quaternion().setFromEuler(new T.Euler(rx, 0, rz)), new T.Vector3(s, s, s)));
   const led = kind === 'aged' ? h(10) < .25 : h(10) < .78, fanK = kind === 'aged' ? (h(11) < .4 ? 0 : .4) : 1;
-  const paint = W.PAINT[Math.floor(h(12) * W.PAINT.length) % W.PAINT.length], ph = h(13) * 6.283, tone = [1, .8, .6, .42][Math.floor(h(14) * 4) % 4], cast = h(15) < .3;      // each unit's bare metal has its own tone
+  const paint = W.PAINT[Math.floor(h(12) * W.PAINT.length) % W.PAINT.length], ph = h(13) * 6.283, tone = [1, .8, .6, .42][Math.floor(h(14) * 4) % 4], dirty = kind !== 'aged' && h(16) < .55;      // bare metal: its own tone per unit, dust and rust on about half
   const u = { p: [px, py, pz], n: [e[8], e[9], e[10]], kind, nm, age, s, led, M2, paint };
   W.units.push(u); W.kinds[kind] = (W.kinds[kind] || 0) + 1;
   if (kind === 'gone') return;
-  const KM = c.KM;
-  if (!phone && !W.agedMat) W.agedMat = new T.MeshStandardMaterial({ name: 'rk374-aged', color: 0xffffff, vertexColors: true, roughness: .8, metalness: .04, envMap: c.env, envMapIntensity: .3 });
-  const aged = phone ? KM['rk312-cream'] : W.agedMat, cb = KM['rk312-cream'].color, pk = phone ? [paint[0] / cb.r, paint[1] / cb.g, paint[2] / cb.b] : paint;
+  const KM = c.KM, aged = phone ? KM['rk312-cream'] : mr1AgedMat(c), cb = KM['rk312-cream'].color, pk = phone ? [paint[0] / cb.r, paint[1] / cb.g, paint[2] / cb.b] : paint;
   const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const fx = { fanK,
     mat: m => { const n = m.name; if (/^rk312-led/.test(n)) return led ? m : null;
-      if (kind === 'aged' && /^rk312-(comp|crim|amber|cream|dark|steel)$/.test(n)) return aged;                // an old unit is paint and rust all over: shell, front panel, grille, brackets
+      if (kind === 'aged' && /^rk312-(comp|crim|amber|cream|dark)$/.test(n)) return aged;                      // an old unit: paint on the shell, the accent line and the front panel; its grille stays metal, rusted
       if (kind === 'steel' && n === 'rk312-comp') return KM['rk312-steel'];
       if (kind === 'dark' && n === 'rk312-comp') return KM['rk312-dark'];
       return m; },
     tint: (g, pm, src) => { const col = g.attributes.color, pos = g.attributes.position, nor = g.attributes.normal; if (!col) return;
-      const painted = pm === aged && kind === 'aged', shell = src.name === 'rk312-comp';
+      const painted = pm === aged && kind === 'aged', shell = src.name === 'rk312-comp', steel = src.name === 'rk312-steel', ag = painted && !phone ? new Float32Array(col.count) : null;
       for (let i = 0; i < col.count; i++) { const x = pos.getX(i), y = pos.getY(i), low = 1 - sm(-.3, .12, y), band = .5 + .5 * Math.sin(x * 11 + ph);
         let cr = col.getX(i), cg = col.getY(i), cbv = col.getZ(i);
-        if (painted) { const sn = src.name, steel = sn === 'rk312-steel', sh = sn === 'rk312-dark' ? .4 : steel ? .7 : 1, dirt = age * (.22 + .35 * low), rust = steel ? Math.min(.92, .35 + .6 * age * (.4 + .6 * band)) : age * low * (.3 + .7 * band) * .8;
-          cr *= sh; cg *= sh; cbv *= sh;
-          cr *= pk[0] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .55 : .36); cg *= pk[1] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .28 : .17); cbv *= pk[2] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .14 : .07); }
-        else { let k = 1 - age * (.15 + .4 * low * band), ru = age * low * (kind === 'steel' ? .7 : .3); if (src.name === 'rk312-steel') { k *= tone; if (cast) ru = Math.max(ru, .45); } if (kind === 'steel' && shell) k *= .6;
-          cr *= k; cg *= k * (1 - .35 * ru); cbv *= k * (1 - .6 * ru);
+        if (painted) { const sh = src.name === 'rk312-dark' ? .45 : 1, dirt = age * (.22 + .35 * low), rust = phone ? age * low * (.3 + .7 * band) * .8 : age * low * .35;
+          cr *= sh * (pk[0] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .55 : .30)); cg *= sh * (pk[1] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .28 : .13)); cbv *= sh * (pk[2] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .14 : .05));
+          if (ag) ag[i] = Math.min(1, age * (.3 + .7 * low * (.5 + .5 * band))); }
+        else { let k = 1 - age * (.15 + .4 * low * band), ru = age * low * (kind === 'steel' ? .7 : .3);
+          if (steel) { k *= tone; if (kind === 'aged') { k *= .7; ru = Math.max(ru, .55 + .3 * band); } else if (dirty) { k *= .62; ru = Math.max(ru, .3 + .25 * band); } }
+          if (kind === 'steel' && shell) k *= .6;
+          cr *= k; cg *= k * (1 - .45 * ru); cbv *= k * (1 - .72 * ru);
           if (shell && kind === 'std' && nor.getY(i) > .7) { const d = 1 + age * 2.2; cr *= d; cg *= d; cbv *= d; } }      // dust on the top of a graphite shell
-        col.setXYZ(i, cr, cg, cbv); } } };
+        col.setXYZ(i, cr, cg, cbv); }
+      if (ag) g.setAttribute('aAge', new T.BufferAttribute(ag, 1)); } };
   c.place('rk327_' + nm, M2, null, false, 'hi', fx); c.place('rk327_Lo' + nm, M2, null, false, 'lo', fx);
 }
 
-/* ---------------------------------------------------------------- (2) wall condensers: what the years added (desktop tier), built once every unit is known */
+/* what the years added (desktop tier), built once every unit is known */
 function mr1WacFinish(c) {
   const T = c.T, W = MR1S.wac, units = W.units; W.count = units.length;
   if (MR1S.tier === 'phone' || !units.length) return;
-  const KM = c.KM, aged = W.agedMat || (W.agedMat = new T.MeshStandardMaterial({ name: 'rk374-aged', color: 0xffffff, vertexColors: true, roughness: .8, metalness: .04, envMap: c.env, envMapIntensity: .3 }));
-  let tris = 0; const put = (m, g, lod) => { c.put(m, g, lod); tris += g.index.count / 3; };
-  // the wall behind each unit, for the stains: regular world meshes whose box is near the ray
+  const KM = c.KM, aged = mr1AgedMat(c), t0 = performance.now();
+  let tris = 0; const put = (m, g, lod) => { if (m === aged && !g.attributes.aAge) g.setAttribute('aAge', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(.7), 1)); c.put(m, g, lod); tris += g.index.count / 3; };
+  // the wall behind and below each unit: regular world meshes whose box is near the ray
   const cand = []; for (const m of c.meshes) { if (m.isInstancedMesh || !c.vis(m) || !m.geometry || !m.geometry.attributes.position) continue; const mt = m.material; if (mt && (mt.transparent || mt.blending !== T.NormalBlending)) continue;
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); cand.push({ m, b: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld) }); }
-  const rc = new T.Raycaster(), seg = new T.Box3(), o3 = new T.Vector3(), d3 = new T.Vector3(), e3 = new T.Vector3();
-  const wallAt = (o, n, far) => { d3.copy(n).negate(); e3.copy(o).addScaledVector(d3, far); seg.makeEmpty().expandByPoint(o).expandByPoint(e3).expandByScalar(.02);
+  const rc = new T.Raycaster(), seg = new T.Box3(), o3 = new T.Vector3(), d3 = new T.Vector3(), e3 = new T.Vector3(); let rays = 0;
+  const wallAt = (o, n, far) => { if (rays > 1100) return null; rays++; d3.copy(n).negate(); e3.copy(o).addScaledVector(d3, far); seg.makeEmpty().expandByPoint(o).expandByPoint(e3).expandByScalar(.02);
     const list = []; for (const q of cand) if (q.b.intersectsBox(seg)) list.push(q.m); if (!list.length) return null;
     rc.set(o, d3); rc.far = far; const hit = rc.intersectObjects(list, false); return hit.length ? hit[0].distance : null; };
-  const sP = [], sC = [], sI = []; let rays = 0;
-  const stainQuad = (P4, C4) => { const o = sP.length / 3; for (let k = 0; k < 4; k++) { sP.push(P4[k].x, P4[k].y, P4[k].z); sC.push(C4[k][0], C4[k][1], C4[k][2]); } sI.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  const WH = [1, 1, 1];
+  // streaks: position, normal, colour with alpha; the quad always faces out of the wall
+  const sP = [], sN = [], sC = [], sI = []; W.stainList = [];
+  const quad = (P4, C4, n) => { const o = sP.length / 3; for (let k = 0; k < 4; k++) { sP.push(P4[k].x, P4[k].y, P4[k].z); sN.push(n.x, n.y, n.z); sC.push(C4[k][0], C4[k][1], C4[k][2], C4[k][3]); }
+    const fl = e3.subVectors(P4[1], P4[0]).cross(d3.subVectors(P4[2], P4[0])).dot(n) < 0; if (fl) sI.push(o, o + 2, o + 1, o, o + 3, o + 2); else sI.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  const DARK = [.022, .018, .015], RUSTB = [.75, .32, .08], PALE = [.55, .52, .44];
   for (let ui = 0; ui < units.length; ui++) { const u = units[ui], hk = k => mr1Hash(u.p[0], u.p[1], u.p[2], k + 40);
     const X = new T.Matrix4().multiplyMatrices(c.winv, u.M2), me = u.M2.elements, sx = Math.hypot(me[0], me[1], me[2]), sy = Math.hypot(me[4], me[5], me[6]);
-    const n = new T.Vector3(me[8], me[9], me[10]).normalize(), up = new T.Vector3(me[4], me[5], me[6]).normalize(), rt = new T.Vector3(me[0], me[1], me[2]).normalize(), org = new T.Vector3(me[12], me[13], me[14]);
+    const n = new T.Vector3(me[8], me[9], me[10]).normalize(), up = new T.Vector3(0, 1, 0), rt = new T.Vector3().crossVectors(up, n).normalize(), org = new T.Vector3(me[12], me[13], me[14]);
     let gap = 9; for (const v of units) { if (v === u || v.kind === 'gone') continue; const dv = e3.set(v.p[0] - u.p[0], v.p[1] - u.p[1], v.p[2] - u.p[2]); if (Math.abs(dv.dot(rt)) < .75 && Math.abs(dv.dot(n)) < .4 && dv.y < -.2 && -dv.y < gap) gap = -dv.y; }
     const rusty = [.36, .19, .09], galv = [.62, .58, .52];
-    if (u.kind === 'gone') {                                                             // a unit that was taken down: two brackets, capped pipes, its outline on the wall
-      for (const bx of [-.3, .3]) { put(aged, mr1Box(X, bx, -.3, .15, .03, .03, .30, rusty), 'hi'); put(aged, mr1Box(X, bx, -.17, .016, .03, .29, .03, rusty), 'hi'); put(aged, mr1Box(X, bx, -.2, .1, .02, .02, .25, rusty, [.75, 0, 0]), 'hi'); }
-      put(KM['rk312-copper'], mr1Tube(X, [[.47, -.2, .01], [.47, -.14, .05], [.47, -.06, .07]], .009, [.7, .7, .7]), 'hi'); put(KM['rk312-copper'], mr1Tube(X, [[.51, -.2, .01], [.51, -.15, .04], [.51, -.1, .05]], .009, [.6, .6, .6]), 'hi');
+    if (u.kind === 'gone') {                                                             // a unit that was taken down: two heavy brackets, capped pipes, a cut cable
+      for (const bx of [-.3, .3]) { put(aged, mr1Box(X, bx, -.3, .17, .045, .045, .34, rusty), 'hi'); put(aged, mr1Box(X, bx, -.14, .022, .045, .36, .045, rusty), 'hi'); put(aged, mr1Box(X, bx, -.2, .11, .03, .03, .30, rusty, [.75, 0, 0]), 'hi'); put(aged, mr1Box(X, bx, -.3, .17, .06, .06, .34, rusty), 'lo'); }
+      put(KM['rk312-copper'], mr1Tube(X, [[.47, -.2, .01], [.47, -.14, .05], [.47, -.06, .07]], .011, [.7, .7, .7]), 'hi'); put(KM['rk312-copper'], mr1Tube(X, [[.51, -.2, .01], [.51, -.15, .04], [.51, -.1, .05]], .011, [.6, .6, .6]), 'hi');
+      put(KM['rk312-dark'], mr1Tube(X, [[-.1, .22, .01], [-.12, .1, .06], [-.06, -.08, .05], [-.1, -.3, .04]], .01, [.9, .9, .9]), 'hi');
     } else {
       const hoseL = Math.min(.35 + 1.3 * hk(1), gap - .5);
       if (hk(0) < .5 && hoseL > .2) { const xh = hk(2) < .5 ? -.28 : .22, w = (hk(3) - .5) * .08, L = hoseL / sy;                 // condensate hose down the wall
-        put(KM['rk312-dark'], mr1Tube(X, [[xh, -.28, .07], [xh, -.36, .075], [xh + w * .5, -.3 - L * .55, .05], [xh + w, -.3 - L, .045]], .013 / sx, [.9, .9, .9]), 'hi'); }
+        put(KM['rk312-dark'], mr1Tube(X, [[xh, -.28, .07], [xh, -.36, .075], [xh + w * .5, -.3 - L * .55, .05], [xh + w, -.3 - L, .045]], .014 / sx, [.9, .9, .9]), 'hi'); }
       if (hk(4) < .4) { const side = hk(5) < .5 ? 1 : -1, x0 = side * .44, x1 = side * .5, top = .12 + .3 * hk(6);                 // pipe run to the wall: copper and its white lagging, with a wall plate
         put(KM['rk312-copper'], mr1Tube(X, [[x0, -.16, .1], [x1, -.15, .05], [x1, top * .5, .03], [x1, top, .028]], .008 / sx, [.75, .75, .75]), 'hi');
         put(aged, mr1Tube(X, [[x0, -.11, .1], [x1 + side * .035, -.1, .05], [x1 + side * .035, top * .5, .035], [x1 + side * .035, top, .03]], .014 / sx, [.5, .5, .47]), 'hi');
         put(KM['rk312-steel'], mr1Box(X, x1 + side * .018, top + .03, .014, .1, .07, .028, galv), 'hi'); }
       const hood = hk(7) < .17 && u.kind !== 'std';
-      if (hood) { for (const lod of ['hi', 'lo']) put(aged, mr1Box(X, 0, .37, .2, .99, .016, .42, u.kind === 'aged' ? rusty : [.22, .23, .25], [.24, 0, 0]), lod);       // sheet-metal rain hood
+      if (hood) { for (const lod of ['hi', 'lo']) put(aged, mr1Box(X, 0, .37, .2, .99, .016, .42, u.kind === 'aged' ? [.3, .24, .16] : [.2, .21, .23], [.24, 0, 0]), lod);       // sheet-metal rain hood
         for (const bx of [-.47, .47]) put(KM['rk312-steel'], mr1Box(X, bx, .32, .09, .012, .1, .18, galv), 'hi'); }
-      if (u.p[1] < 6.2 && hk(8) < .55) { const cg = [.5, .46, .4];                                                                  // low units: a welded cage
+      if (u.p[1] < 6.2 && hk(8) < .55) { const cg = [.42, .3, .22];                                                                 // low units: a welded cage, rusting
         for (let i = 0; i < 8; i++) put(KM['rk312-steel'], mr1Box(X, -.455 + i * .13, -.02, .365, .012, .72, .012, cg), 'hi');
         for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, 0, by, .365, .95, .016, .016, cg), 'hi');
         for (const bx of [-.465, .465]) for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, bx, by, .18, .014, .014, .37, cg), 'hi'); }
       else if (!hood && hk(9) < .16) { put(aged, mr1Box(X, -.05, .315, .16, .5, .022, .2, [.3, .2, .11], [0, .12, 0]), 'hi'); put(aged, mr1Box(X, .08, .355, .16, .2, .06, .1, [.4, .15, .08], [0, -.3, 0]), 'hi'); }      // a plank and a brick to stop the rattle
     }
-    // stains: where water and rust ran down the wall under the unit (or the outline a removed unit left)
-    if (u.kind === 'gone' || hk(10) < .62) { const far = .6, d0 = (rays++, wallAt(o3.copy(org).addScaledVector(up, -.34 * sy).addScaledVector(n, .35), n, far));
-      if (d0 !== null && Math.abs(d0 - .35) < .13) { const off = .35 - d0 + .007, k = u.kind === 'gone' ? .5 : .28 + .5 * u.age;
-        const sc = u.kind === 'aged' || u.kind === 'steel' || u.kind === 'gone' ? [1 - .5 * k, 1 - .68 * k, 1 - .8 * k] : [1 - .5 * k, 1 - .52 * k, 1 - .55 * k];
-        const at = (x, y) => new T.Vector3().copy(org).addScaledVector(rt, x * sx).addScaledVector(up, y * sy).addScaledVector(n, off);
-        if (u.kind === 'gone') { const a = .44, b = .31, f = .09; stainQuad([at(-a - f, b + f), at(a + f, b + f), at(a, b), at(-a, b)], [WH, WH, sc, sc]); stainQuad([at(-a, -b), at(a, -b), at(a + f, -b - f), at(-a - f, -b - f)], [sc, sc, WH, WH]);
-          stainQuad([at(-a - f, -b - f), at(-a - f, b + f), at(-a, b), at(-a, -b)], [WH, WH, sc, sc]); stainQuad([at(a, -b), at(a, b), at(a + f, b + f), at(a + f, -b - f)], [sc, sc, WH, WH]); }
-        const wantL = Math.min(.45 + 1.5 * hk(11), gap - .35), xs = (hk(12) - .5) * .5, hw = .07 + .16 * hk(13); let L = 0;
-        if (wantL > .25) { for (let j = 1; j <= 3; j++) { const yy = -.34 * sy - wantL * j / 3; rays++; const dj = wallAt(o3.copy(org).addScaledVector(rt, xs * sx).addScaledVector(up, yy).addScaledVector(n, .35), n, far); if (dj === null || Math.abs(dj - d0) > .04) break; L = wantL * j / 3; } }
-        if (L > .2) { const y0 = -.3, y1 = -.3 - L * .45 / sy, y2 = -.3 - L / sy, mid = [1 - (1 - sc[0]) * .55, 1 - (1 - sc[1]) * .55, 1 - (1 - sc[2]) * .55], lean = (hk(14) - .5) * .06;
-          stainQuad([at(xs - hw, y0), at(xs, y0), at(xs + lean * .5, y1), at(xs - hw * .8 + lean * .5, y1)], [WH, sc, mid, WH]); stainQuad([at(xs, y0), at(xs + hw, y0), at(xs + hw * .8 + lean * .5, y1), at(xs + lean * .5, y1)], [sc, WH, WH, mid]);
-          stainQuad([at(xs - hw * .8 + lean * .5, y1), at(xs + lean * .5, y1), at(xs + lean, y2), at(xs - hw * .35 + lean, y2)], [WH, mid, WH, WH]); stainQuad([at(xs + lean * .5, y1), at(xs + hw * .8 + lean * .5, y1), at(xs + hw * .35 + lean, y2), at(xs + lean, y2)], [mid, WH, WH, WH]); } } }
+    // rust and grime that ran down the wall: from each bracket foot and from the drain. A streak follows the wall it finds (over a ledge too) and ends where the wall ends (glass, open air) or another unit begins.
+    const old = u.kind === 'aged' || u.kind === 'steel' || u.kind === 'gone', far = .75, yb = -.33 * sy, at = (x, y, off) => new T.Vector3().copy(org).addScaledVector(rt, x).addScaledVector(up, y).addScaledVector(n, off);
+    const d0 = wallAt(o3.copy(at(0, yb - .03, .4)), n, far); if (d0 === null || Math.abs(d0 - .4) > .16) continue;
+    if (u.kind === 'gone') { const a = .44 * sx, b = .31 * sy, f = .11, off = .4 - d0 + .008, cI = [DARK[0], DARK[1], DARK[2], .6], cO = [DARK[0], DARK[1], DARK[2], 0];      // the outline the unit left
+      quad([at(-a - f, b + f, off), at(a + f, b + f, off), at(a, b, off), at(-a, b, off)], [cO, cO, cI, cI], n); quad([at(-a, -b, off), at(a, -b, off), at(a + f, -b - f, off), at(-a - f, -b - f, off)], [cI, cI, cO, cO], n);
+      quad([at(-a - f, -b - f, off), at(-a - f, b + f, off), at(-a, b, off), at(-a, -b, off)], [cO, cO, cI, cI], n); quad([at(a, -b, off), at(a, b, off), at(a + f, b + f, off), at(a + f, -b - f, off)], [cI, cI, cO, cO], n); }
+    const tries = [[-.3 * sx, old ? .85 : .4], [.3 * sx, old ? .85 : .4], [(hk(12) - .5) * .3 * sx, .5], [-.56 * sx, old ? .5 : .15], [.56 * sx, old ? .5 : .15]];
+    for (let ti = 0; ti < tries.length; ti++) { if (hk(20 + ti) > tries[ti][1]) continue; const xs = tries[ti][0], want = Math.min(.55 + 1.7 * hk(30 + ti), gap - .3); if (want < .3) continue;
+      const step = .24, rows = [[yb + .05, .4 - d0]]; let dp = d0;
+      for (let j = 1; j * step <= want + .01; j++) { const yy = yb - j * step, dj = wallAt(o3.copy(at(xs, yy, .4)), n, far); if (dj === null || Math.abs(dj - dp) > .2) break; rows.push([yy, .4 - dj]); dp = dj; }
+      if (rows.length < 3) continue;
+      const J = rows.length - 1, lean = (hk(70 + ti) - .5) * .05, hw = (.09 + .12 * hk(60 + ti)) * (ti === 2 ? 1.4 : 1), A = (old ? .8 + .15 * u.age : .55 + .3 * hk(40 + ti)) * (ti > 2 ? .8 : 1), sd = hk(80 + ti) < .5 ? 1 : -1;
+      const band = (xo, hwb, colr, Ab) => { for (let j = 0; j < J; j++) { const f0 = j / J, f1 = (j + 1) / J, a0 = Ab * Math.pow(1 - f0, .7), a1 = Ab * Math.pow(1 - f1, .7) * (j + 1 === J ? 0 : 1), w0 = hwb * (1 - .45 * f0), w1 = hwb * (1 - .45 * f1), x0 = xs + xo + lean * f0, x1 = xs + xo + lean * f1, o0 = rows[j][1] + .008, o1 = rows[j + 1][1] + .008;
+        const c0 = [colr[0], colr[1], colr[2], a0], c1 = [colr[0], colr[1], colr[2], a1], z0 = [colr[0], colr[1], colr[2], 0];
+        quad([at(x0 - w0, rows[j][0], o0), at(x0, rows[j][0], o0), at(x1, rows[j + 1][0], o1), at(x1 - w1, rows[j + 1][0], o1)], [z0, c0, c1, z0], n);
+        quad([at(x0, rows[j][0], o0), at(x0 + w0, rows[j][0], o0), at(x1 + w1, rows[j + 1][0], o1), at(x1, rows[j + 1][0], o1)], [c0, z0, z0, c1], n); } };
+      band(0, hw, DARK, A);                                                        // the wet, dirty core: shows on brick and pale walls
+      if (old) band(hw * .55 * sd, hw * .6, RUSTB, A * .9);                        // rust beside it: shows on dark walls
+      if (hk(90 + ti) < (old ? .8 : .5)) band(-hw * .6 * sd, hw * .45, PALE, .5);              // lime left by the water
+      W.stainList.push([+(u.p[0] + rt.x * xs).toFixed(2), +u.p[1].toFixed(2), +(u.p[2] + rt.z * xs).toFixed(2), +((J * step)).toFixed(2), u.kind, +n.x.toFixed(1), +n.z.toFixed(1)]); }
   }
-  if (sI.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(sP, 3)); g.setAttribute('color', new T.Float32BufferAttribute(sC, 3)); g.setIndex(sI); g.applyMatrix4(c.winv); g.computeBoundingBox(); g.computeBoundingSphere();
-    const m = new T.MeshBasicMaterial({ name: 'rk374-stain', vertexColors: true, transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.DstColorFactor, blendDst: T.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false, fog: false, side: T.DoubleSide });
-    const mesh = new T.Mesh(g, m); mesh.name = 'roofkit312-mr1-stains'; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.renderOrder = 2; mesh.layers.set(1); c.world.add(mesh); W.stains = sI.length / 6; tris += sI.length / 3; }
-  W.addTris = Math.round(tris); W.rays = rays;
+  if (sI.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(sP, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(sN, 3)); g.setAttribute('color', new T.Float32BufferAttribute(sC, 4)); g.setIndex(sI); g.applyMatrix4(c.winv); g.computeBoundingBox(); g.computeBoundingSphere();
+    const dbg = /[?&]mr1dbg=1(&|$)/.test(location.search), common = { name: 'rk374-stain', transparent: !dbg, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: T.DoubleSide };
+    const m = dbg ? new T.MeshBasicMaterial(Object.assign({ color: 0xff00ff }, common)) : new T.MeshStandardMaterial(Object.assign({ color: 0xffffff, vertexColors: true, roughness: .95, metalness: 0 }, common));
+    const mesh = new T.Mesh(g, m); mesh.name = 'roofkit312-mr1-stains'; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.renderOrder = 2; mesh.layers.set(1); c.world.add(mesh); W.stains = sI.length / 6; tris += sI.length / 3; }
+  W.addTris = Math.round(tris); W.rays = rays; W.streaks = W.stainList.length; W.ms = Math.round(performance.now() - t0);
 }
 
-/* ---------------------------------------------------------------- (3) capsule pods: which pods differ. state 0 as before, 1 out of service (dark), 2 hatch open, 3 flickering lamp; wear 0..1 */
+/* ---------------------------------------------------------------- (3) capsule pods: which pods differ.
+   state 0 as before, 1 out of service (dark), 2 hatch open, 3 flickering lamp; wear 0..1; door 0 stock, 1 porthole plate, 2 roller shutter, 3 awning; ac = add-on cooler; zoff / tilt = how the pod sits */
 function mr1PodPlan(FACES, ROWS) {
-  const state = [], wear = [], hinge = []; let i0 = 0;
+  const state = [], wear = [], hinge = [], door = [], ac = [], zoff = [], tilt = [], phone = MR1S.tier === 'phone'; let i0 = 0;
   for (const F of FACES) { const n = F.cols * F.tiers * ROWS, idx = (t, rw, cc) => i0 + (t * ROWS + rw) * F.cols + cc;
-    for (let i = 0; i < n; i++) { const hh = mr1Hash(i0 + i, F.cols, 3.3, 1); state[i0 + i] = 0; wear[i0 + i] = +(.08 + .92 * hh * hh).toFixed(3); hinge[i0 + i] = 0; }
-    if (F.id === 'S') { for (const [t, rw, cc, st, hg] of [[0, 0, 1, 2, 0], [1, 2, 0, 2, 1], [2, 1, 1, 2, 0], [1, 0, 1, 1, 0], [2, 3, 0, 3, 0]]) if (t < F.tiers && cc < F.cols) { state[idx(t, rw, cc)] = st; hinge[idx(t, rw, cc)] = hg; } }
-    else for (let t = 0; t < F.tiers; t++) for (let rw = 0; rw < ROWS; rw++) for (let cc = 0; cc < F.cols; cc++) { const i = idx(t, rw, cc), q = mr1Hash(i, 7.7, F.cols, 2); if (q > .26) continue;
+    for (let i = 0; i < n; i++) { const q = i0 + i, hh = mr1Hash(q, F.cols, 3.3, 1); state[q] = 0; hinge[q] = 0; door[q] = 0; ac[q] = false; wear[q] = +(.22 + .78 * hh).toFixed(3);
+      zoff[q] = +(-.02 + .09 * mr1Hash(q, F.cols, 1.7, 5)).toFixed(3); tilt[q] = mr1Hash(q, F.cols, 2.9, 6) < .3 ? +((mr1Hash(q, F.cols, 4.1, 7) - .5) * .05).toFixed(4) : 0; }
+    if (F.id === 'S') {                                                   // the face a visitor sees: placed by hand, at least four of eight differ on every tier
+      for (const [t, rw, cc, st, hg, dr, cool] of [[0, 0, 1, 2, 0, 0, 0], [0, 1, 0, 0, 0, 2, 0], [0, 2, 1, 0, 0, 3, 0], [0, 3, 0, 0, 0, 1, 0], [0, 3, 1, 0, 0, 0, 1],
+        [1, 0, 1, 1, 0, 0, 0], [1, 1, 0, 0, 0, 3, 0], [1, 2, 0, 2, 1, 0, 0], [1, 2, 1, 0, 0, 1, 0], [1, 3, 1, 0, 0, 2, 0], [1, 0, 0, 0, 0, 0, 1],
+        [2, 0, 0, 0, 0, 1, 0], [2, 1, 1, 2, 0, 0, 0], [2, 2, 0, 0, 0, 2, 0], [2, 3, 0, 3, 0, 0, 0], [2, 3, 1, 0, 0, 3, 0], [2, 1, 0, 0, 0, 0, 1]]) if (t < F.tiers && cc < F.cols) { const q = idx(t, rw, cc); state[q] = st; hinge[q] = hg; door[q] = dr; ac[q] = !!cool; } }
+    else for (let t = 0; t < F.tiers; t++) for (let rw = 0; rw < ROWS; rw++) for (let cc = 0; cc < F.cols; cc++) { const i = idx(t, rw, cc), q = mr1Hash(i, 7.7, F.cols, 2), q3 = mr1Hash(i, 5.5, F.cols, 8);
+      door[i] = q3 < .13 ? 1 : q3 < .29 ? 2 : q3 < .42 ? 3 : 0; ac[i] = door[i] !== 3 && mr1Hash(i, 6.6, F.cols, 9) < .16;
+      if (q > .26 || door[i]) continue;
       if ((cc > 0 && state[idx(t, rw, cc - 1)]) || (rw > 0 && state[idx(t, rw - 1, cc)]) || (rw === 0 && t > 0 && state[idx(t - 1, ROWS - 1, cc)])) continue;
       const q2 = mr1Hash(i, 1.1, F.cols, 3); state[i] = q2 < .5 ? 2 : q2 < .8 ? 1 : 3; hinge[i] = mr1Hash(i, 2.2, F.cols, 4) < .4 ? 1 : 0; }
-    for (let i = 0; i < n; i++) if (state[i0 + i] === 1) wear[i0 + i] = Math.min(1, wear[i0 + i] + .35);
+    for (let i = 0; i < n; i++) if (state[i0 + i] === 1) { wear[i0 + i] = Math.min(1, wear[i0 + i] + .3); ac[i0 + i] = false; }
     i0 += n; }
-  if (MR1S.tier === 'phone') for (let i = 0; i < state.length; i++) if (state[i] === 2) state[i] = 0;      // an open hatch needs the cabin behind it: desktop only
-  return { state, wear, hinge };
+  if (phone) for (let i = 0; i < state.length; i++) { if (state[i] === 2) state[i] = 0; door[i] = 0; ac[i] = false; }      // door types and open hatches are added geometry: desktop only
+  return { state, wear, hinge, door, ac, zoff, tilt };
 }
+/* how a pod sits: a few cm in or out of the frame, some a little off level (both tiers; the grid itself does not move) */
+function mr1PodSeat(m, P, i) { const T = THREE; m.multiply(new T.Matrix4().makeTranslation(0, 0, P.zoff[i])); if (P.tilt[i]) m.multiply(new T.Matrix4().makeRotationZ(P.tilt[i])); return m; }
 /* the hatch of an open pod: swung up like an awning (hinge 0) or out like a door (hinge 1) */
 function mr1PodHatch(m, hinge) {
   const T = THREE, a = new T.Matrix4(), b = new T.Matrix4(), r = new T.Matrix4();
-  if (hinge) { a.makeTranslation(-.399, 0, .9); r.makeRotationY(-1.9); b.makeTranslation(.399, 0, -.9); } else { a.makeTranslation(0, .239, .9); r.makeRotationX(-1.22); b.makeTranslation(0, -.239, -.9); }
+  if (hinge) { a.makeTranslation(-.399, 0, .9); r.makeRotationY(-1.75); b.makeTranslation(.399, 0, -.9); } else { a.makeTranslation(0, .239, .9); r.makeRotationX(-1.22); b.makeTranslation(0, -.239, -.9); }
   return m.clone().multiply(a).multiply(r).multiply(b);
 }
-/* desktop tier: the lit cabins behind the open hatches (one small instanced draw) and the things people leave about (one merged draw) */
+/* desktop tier: the lit cabins behind the open hatches (one small instanced draw); door types, add-ons and the things people leave about (one merged matte draw, colours in the vertices) */
 function mr1PodExtras(c) {
-  const T = THREE, P = c.plan, out = { cabins: 0, tris: 0 };
+  const T = THREE, P = c.plan, out = { cabins: 0, tris: 0, doors: [0, 0, 0, 0], coolers: 0 };
   // ---- cabin interiors: a painted card at the back of the hatch hole
   const open = []; for (let i = 0; i < c.podM.length; i++) if (P.state[i] === 2) open.push(i);
   if (open.length) { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 192; const g = cv.getContext('2d'), Wd = 320, Hd = 192;
@@ -20152,61 +20198,92 @@ function mr1PodExtras(c) {
     open.forEach((pi, k) => { im.setMatrixAt(k, c.podM[pi].clone().multiply(lift)); const tn = tints[(pi * 7 + k) % tints.length]; im.setColorAt(k, col.setRGB(tn[0], tn[1], tn[2])); });
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.userData.excludeBatching = true; im.userData.excludeFit = true; im.frustumCulled = false;
     c.scene.add(im); c.added.push(im); out.cabins = open.length; out.tris += open.length * 2; }
-  // ---- props: one merged mesh (page space), colours in the vertices
+  // ---- one merged mesh (page space), colours in the vertices
   const parts = [], add = g => { parts.push(g); }, V = (x, y, z) => new T.Vector3(x, y, z);
-  const cloth = (pts, w, dirU, rgb, stripe) => {                // a strip of cloth along the points (top to bottom), w wide along dirU, a little wavy; double sided
-    const n = pts.length, K = 5, P = [], C = [], I = [], nrm = new T.Vector3(0, 1, 0).cross(dirU).normalize(); for (let j = 0; j < n; j++) for (let k = 0; k < K; k++) { const fold = Math.sin(k * 2.4 + w * 31 + j * .5), p = pts[j].clone().addScaledVector(dirU, (k / (K - 1) - .5) * w).addScaledVector(nrm, .014 * fold * Math.min(1, j * .6)); p.y += .01 * Math.sin(j * 1.7 + k * 2.1 + w * 31); P.push(p.x, p.y, p.z);
-      const s2 = stripe && (k % 2 === 1) ? .5 : 1, sh = (.72 + .28 * (.5 + .5 * fold)) * (1 - .12 * j / (n - 1)); C.push(rgb[0] * s2 * sh, rgb[1] * s2 * sh, rgb[2] * s2 * sh); }
+  const loc = (g, Mp) => { g.applyMatrix4(Mp); add(g); };                                     // geometry made in a pod's own space
+  const cloth = (pts, w, dirU, rgb, stripe) => {                // a strip of cloth along the points (top to bottom), w wide along dirU, with folds; double sided
+    const n = pts.length, K = 7, Pp = [], C = [], I = [], nrm = new T.Vector3(0, 1, 0).cross(dirU).normalize(); for (let j = 0; j < n; j++) for (let k = 0; k < K; k++) { const fold = Math.sin(k * 1.9 + w * 31 + j * .4), p = pts[j].clone().addScaledVector(dirU, (k / (K - 1) - .5) * w * (1 - .06 * Math.min(1, j))).addScaledVector(nrm, .024 * fold * Math.min(1, j * .7)); p.y += .008 * Math.sin(j * 1.7 + k * 2.1 + w * 31); Pp.push(p.x, p.y, p.z);
+      const s2 = stripe && (k % 2 === 1) ? .5 : 1, sh = (.6 + .4 * (.5 + .5 * fold)) * (1 - .15 * j / (n - 1)); C.push(rgb[0] * s2 * sh, rgb[1] * s2 * sh, rgb[2] * s2 * sh); }
     for (let j = 0; j < n - 1; j++) for (let k = 0; k < K - 1; k++) { const a = j * K + k; I.push(a, a + K, a + 1, a + 1, a + K, a + K + 1); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); add(g); };
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(Pp, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); add(g); };
   const bx = (p, sx, sy, sz, rgb, basisM, rot) => { const g = mr1Box(null, 0, 0, 0, sx, sy, sz, rgb, rot); g.applyMatrix4(basisM.clone().setPosition(p)); add(g); };
-  const CL = [[.70, .66, .58], [.55, .11, .13], [.15, .25, .45], [.62, .45, .12], [.18, .38, .29], [.52, .30, .44], [.62, .62, .66], [.1, .1, .12], [.6, .30, .14], [.34, .42, .48], [.5, .2, .1]];
+  const CL = [[.58, .54, .46], [.46, .10, .12], [.14, .23, .40], [.40, .30, .12], [.16, .32, .25], [.46, .26, .40], [.55, .55, .58], [.09, .09, .11], [.54, .27, .12], [.30, .38, .44], [.45, .18, .09]];
+  const PAINT = [[.30, .27, .21], [.13, .20, .25], [.27, .10, .07], [.19, .22, .14], [.26, .21, .10], [.20, .20, .22], [.10, .14, .20]], AWN = [[.46, .09, .09], [.10, .28, .19], [.12, .19, .38], [.46, .33, .09]], CREAM = [.58, .53, .42], DK = [.07, .075, .085], GALV = [.34, .35, .36];
   let seed = 341; const rn = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  for (const F of c.FACES) { const fi = c.faceInfo[F.id], o = fi.o, r = fi.r, n = fi.n, SC = c.SC, PX = c.PX, PY = c.PY, TH = c.TH, Wf = F.cols * PX;
-    const at = (x, y, z) => V(0, 0, 0).copy(o).addScaledVector(r, x).addScaledVector(n, z).add(V(0, y, 0)), B = new T.Matrix4().makeBasis(r, V(0, 1, 0), n);
-    const zRail = .12 + SC + .965 * SC, zRod = zRail, bays = Math.ceil(F.cols / 2);
-    for (let t = 0; t < F.tiers; t++) { const yd = F.y0 + t * TH + .17, yRail = yd + 1.115 * SC + .03;
-      // towels and a mat over the top rail
-      const nT = F.id === 'S' ? [2, 1, 2][t % 3] : 2 + Math.floor(rn() * 3);
-      for (let k = 0; k < nT; k++) { const x = .25 + rn() * (Wf - .5), w = .3 + rn() * .35, a = .28 + rn() * .32, b = .16 + rn() * .2, rgb = CL[Math.floor(rn() * CL.length)];
-        cloth([at(x, yRail - b, zRail - .045), at(x, yRail - b * .4, zRail - .042), at(x, yRail + .005, zRail - .02), at(x, yRail + .012, zRail + .02), at(x, yRail - a * .35, zRail + .045), at(x, yRail - a * .7, zRail + .05), at(x, yRail - a, zRail + .048)], w, r, rgb, rn() < .4); }
-      // a washing line between two hanger rods, above head height
-      for (let b = 0; b < bays; b++) { if (F.id === 'S' ? t === 1 : rn() < .5) continue; const x0 = b * 2 * PX + .05, x1 = Math.min((b + 1) * 2 * PX, Wf) - .05, yl = yd + 1.75 + rn() * .5, sag = .1 + rn() * .08, zl = zRod - .03;
-        const lineY = x => yl - sag * 4 * ((x - x0) / (x1 - x0)) * (1 - (x - x0) / (x1 - x0));
-        add(mr1Tube(null, [0, .25, .5, .75, 1].map(q => { const x = x0 + (x1 - x0) * q, p = at(x, lineY(x), zl); return [p.x, p.y, p.z]; }), .006, [.5, .5, .5], 4));
-        let x = x0 + .22; while (x < x1 - .25) { const kind = rn(), rgb = CL[Math.floor(rn() * CL.length)], yy = lineY(x) - .005;
-          if (kind < .4) { const w = .34 + rn() * .1, L = .42 + rn() * .12;                                                                                 // shirt: body and two sleeves
-            cloth([at(x, yy, zl), at(x, yy - L * .5, zl + .01), at(x, yy - L, zl + .005)], w, r, rgb, false);
-            for (const sg of [-1, 1]) cloth([at(x + sg * (w / 2 + .01), yy - .02, zl), at(x + sg * (w / 2 + .09), yy - .13, zl + .008), at(x + sg * (w / 2 + .13), yy - .26, zl + .004)], .11, r, rgb.map(v => v * .9), false); x += w + .28 + rn() * .1; }
-          else if (kind < .65) { const w = .16, L = .62 + rn() * .15; for (const sg of [-1, 1]) cloth([at(x + sg * .09, yy, zl), at(x + sg * .1, yy - L * .5, zl + .01), at(x + sg * .11, yy - L, zl)], w, r, rgb, false); x += .46 + rn() * .1; }      // trousers
-          else if (kind < .85) { const w = .4 + rn() * .2, L = .5 + rn() * .25; cloth([at(x, yy, zl), at(x, yy - L * .33, zl + .012), at(x, yy - L * .66, zl - .008), at(x, yy - L, zl + .006)], w, r, rgb, rn() < .5); x += w + .12 + rn() * .1; }   // towel
-          else { for (let q = 0; q < 2; q++) cloth([at(x + q * .09, yy, zl), at(x + q * .09, yy - .11, zl + .005), at(x + q * .09 + .02, yy - .2, zl)], .05, r, [.78, .78, .74], false); x += .3; } } }                                                  // a pair of socks
-      // on the deck: shoes outside some cabins, cases, crates, a plant, a ladder up to the higher rows
-      for (let cc = 0; cc < F.cols; cc++) { const xc = (cc + .5) * PX;
-        if (rn() < .6) { const sx0 = xc - .2 + rn() * .3, rg = rn() < .5 ? [.08, .08, .1] : CL[Math.floor(rn() * CL.length)].map(v => v * .8); for (const q of [0, .11]) bx(at(sx0 + q, yd + .03 + .022 * SC, .12 + SC + .13), .075, .05, .22, rg, B, [0, (rn() - .5) * .5, 0]); }
-        const k = rn();
-        if (k < .22) { const rg = CL[Math.floor(rn() * CL.length)].map(v => v * .7), xs = xc + (rn() - .5) * .5; bx(at(xs, yd + .31, zRail - .2), .4, .56, .22, rg, B, [0, (rn() - .5) * .6, 0]); bx(at(xs, yd + .62, zRail - .2), .2, .06, .03, [.1, .1, .1], B); }       // suitcase
-        else if (k < .36) { const xs = xc + (rn() - .5) * .5; bx(at(xs, yd + .17, zRail - .22), .36, .28, .3, [.3, .2, .1], B, [0, rn() * .5, 0]); if (rn() < .5) bx(at(xs + .03, yd + .42, zRail - .22), .3, .22, .26, [.42, .32, .18], B, [0, rn(), 0]); }                    // crates
-        else if (k < .46) { const xs = xc + (rn() - .5) * .5, pz = zRail - .18; bx(at(xs, yd + .13, pz), .2, .22, .2, [.34, .14, .08], B); for (let q = 0; q < 5; q++) bx(at(xs + (rn() - .5) * .16, yd + .32 + rn() * .2, pz + (rn() - .5) * .16), .13, .16, .13, [.1, .3 + rn() * .15, .08], B, [rn(), rn() * 3, rn()]); }   // a pot plant
-      }
-      if (F.id === 'S' ? t !== 1 : rn() < .6) { const xl = .35 + rn() * (Wf - .7), rows = 2 + Math.floor(rn() * 2), yTop = yd + .05 + .22 + rows * PY - .12, z0 = .12 + SC + .62, z1 = .12 + SC + .05, len = Math.hypot(yTop - yd, z0 - z1), ang = Math.atan2(z1 - z0, yTop - yd), al = [.36, .36, .39];
-        for (const sg of [-1, 1]) bx(at(xl + sg * .19, (yd + yTop) / 2, (z0 + z1) / 2), .035, len, .025, al, B, [ang, 0, 0]);
-        for (let q = 1; q < Math.floor(len / .28); q++) { const f = q * .28 / len; bx(at(xl, yd + (yTop - yd) * f, z0 + (z1 - z0) * f), .38, .02, .03, al, B, [ang, 0, 0]); } }
-    }
-    // out of service: hazard tape across the hatch and a notice
-    let i0 = 0; for (const G of c.FACES) { if (G === F) break; i0 += G.cols * G.tiers * c.ROWS; }
-    for (let i = 0; i < F.cols * F.tiers * c.ROWS; i++) { if (P.state[i0 + i] !== 1) continue; const Mp = c.podM[i0 + i], q = (x, y, z) => V(x, y, z).applyMatrix4(Mp), Bp = new T.Matrix4().extractRotation(Mp);
-      for (const sg of [-1, 1]) for (let s = 0; s < 6; s++) { const f0 = s / 6, f1 = (s + 1) / 6, xa = -.5 + f0, xb = -.5 + f1, ya = sg * (-.34 + .68 * f0), yb = sg * (-.34 + .68 * f1), rgb = s % 2 ? [.06, .06, .06] : [.85, .62, .05];
-        const g = new T.BufferGeometry(), hw = .035, nx = -(yb - ya), ny = (xb - xa), nl = Math.hypot(nx, ny), ox = nx / nl * hw, oy = ny / nl * hw, zz = 1.012 + (sg > 0 ? .004 : 0);
-        const P4 = [q(xa - ox, ya - oy, zz), q(xb - ox, yb - oy, zz), q(xb + ox, yb + oy, zz), q(xa + ox, ya + oy, zz)]; g.setAttribute('position', new T.Float32BufferAttribute(P4.flatMap(p => [p.x, p.y, p.z]), 3)); g.setIndex(sg * 1 > 0 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3]); mr1Col(g, rgb[0], rgb[1], rgb[2]); g.computeVertexNormals(); add(g); }
-      bx(q(.5, .2, 1.012), .13 * c.SC, .18 * c.SC, .004, [.8, .78, .7], Bp); }
+  // ---- per pod: door types and add-ons, built in the pod's own space (x right, y up, z out; the bezel lip is at z = 1.0)
+  for (let i = 0; i < c.podM.length; i++) { const Mp = c.podM[i], d = P.door[i], hp = k => mr1Hash(i, 3.1, 7.7, k + 80), pt = PAINT[Math.floor(hp(0) * PAINT.length) % PAINT.length];
+    if (d) out.doors[d]++;
+    if (d === 1) {                                                                           // porthole: a bolted plate over the hatch with a round window and a rim
+      const sh = new T.Shape(), a = .54, b = .38, r = .11; sh.moveTo(-a + r, -b); sh.lineTo(a - r, -b); sh.quadraticCurveTo(a, -b, a, -b + r); sh.lineTo(a, b - r); sh.quadraticCurveTo(a, b, a - r, b); sh.lineTo(-a + r, b); sh.quadraticCurveTo(-a, b, -a, b - r); sh.lineTo(-a, -b + r); sh.quadraticCurveTo(-a, -b, -a + r, -b);
+      const hole = new T.Path(); hole.absarc(0, 0, .2, 0, Math.PI * 2, true); sh.holes.push(hole);
+      const g = new T.ExtrudeGeometry(sh, { depth: .045, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, .985); loc(mr1Col(g, pt[0], pt[1], pt[2]), Mp);
+      const rim = new T.TorusGeometry(.215, .032, 6, 22); rim.translate(0, 0, 1.035); loc(mr1Col(rim, GALV[0], GALV[1], GALV[2]), Mp);
+      for (const [bxx, byy] of [[-.44, .29], [.44, .29], [-.44, -.29], [.44, -.29]]) loc(mr1Box(null, bxx, byy, 1.035, .05, .05, .02, GALV), Mp); }
+    else if (d === 2) {                                                                      // roller shutter: housing, guides, slats down part of the way or all of it
+      const cover = [.55, .8, 1][Math.floor(hp(1) * 3) % 3], top = .35, H = .7 * cover, ns = Math.max(4, Math.round(H / .075)), scol = hp(2) < .5 ? GALV : pt;
+      loc(mr1Box(null, 0, .40, 1.05, 1.04, .12, .12, DK), Mp); for (const gx of [-.5, .5]) loc(mr1Box(null, gx, .0, 1.02, .04, .74, .06, DK), Mp);
+      for (let s = 0; s < ns; s++) loc(mr1Box(null, 0, top - (s + .5) * H / ns, 1.005 + (s % 2 ? .014 : 0), .96, H / ns - .006, .024, s % 2 ? scol : scol.map(v => v * .72)), Mp);
+      loc(mr1Box(null, 0, top - H - .015, 1.02, .98, .03, .04, DK), Mp); }
+    else if (d === 3) {                                                                      // a tenant's awning: striped canvas on two arms, with a valance
+      const ca = AWN[Math.floor(hp(1) * AWN.length) % AWN.length], w = 1.06 / 6, th = Math.atan2(.2, .45), Lc = Math.hypot(.2, .45);
+      for (let k = 0; k < 6; k++) { const x = -.53 + (k + .5) * w, cc = k % 2 ? CREAM : ca; loc(mr1Box(null, x, .345, 1.215, w, .014, Lc, cc, [th, 0, 0]), Mp); loc(mr1Box(null, x, .205, 1.44, w, .09, .012, cc.map(v => v * .85)), Mp); }
+      for (const gx of [-.52, .52]) { loc(mr1Box(null, gx, .19, 1.22, .022, .022, .47, DK, [-.29, 0, 0]), Mp); loc(mr1Box(null, gx, .44, 1.0, .05, .05, .03, DK), Mp); } }
+    if (P.state[i] === 1) {                                                                  // out of service: boarded, taped, with a notice
+      loc(mr1Box(null, 0, 0, 1.0, 1.02, .7, .03, [.36, .26, .14]), Mp); for (const by of [-.2, .2]) loc(mr1Box(null, 0, by, 1.022, 1.04, .06, .02, [.25, .17, .09]), Mp);
+      for (const sg of [-1, 1]) for (let s = 0; s < 6; s++) { const f0 = s / 6, f1 = (s + 1) / 6, xa = -.5 + f0, xb = -.5 + f1, ya = sg * (-.34 + .68 * f0), yb = sg * (-.34 + .68 * f1), rgb = s % 2 ? [.05, .05, .05] : [.7, .5, .04];
+        const g = new T.BufferGeometry(), hw = .035, nx = -(yb - ya), ny = (xb - xa), nl = Math.hypot(nx, ny), ox = nx / nl * hw, oy = ny / nl * hw, zz = 1.04 + (sg > 0 ? .004 : 0);
+        g.setAttribute('position', new T.Float32BufferAttribute([xa - ox, ya - oy, zz, xb - ox, yb - oy, zz, xb + ox, yb + oy, zz, xa + ox, ya + oy, zz], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); mr1Col(g, rgb[0], rgb[1], rgb[2]); g.computeVertexNormals(); loc(g, Mp); }
+      loc(mr1Box(null, .3, .06, 1.045, .15, .2, .006, [.7, .68, .6]), Mp); }
+    if (P.ac[i]) { out.coolers++;                                                             // a cooler bolted under the hatch, with its duct into the gap between the pods
+      loc(mr1Box(null, .46, -.47, 1.10, .34, .2, .2, [.3, .31, .3]), Mp); loc(mr1Box(null, .46, -.47, 1.205, .26, .13, .012, DK), Mp); loc(mr1Box(null, .46, -.36, 1.10, .36, .02, .22, GALV), Mp);
+      loc(mr1Tube(null, [[.6, -.47, 1.05], [.735, -.47, .95], [.74, -.42, .6], [.74, -.3, .3]], .02, [.16, .16, .17]), Mp); }
   }
-  if (parts.length) { const norm = parts.map(g => { const ng = g.index ? g : g; for (const k of Object.keys(ng.attributes)) if (!['position', 'normal', 'color'].includes(k)) ng.deleteAttribute(k); ng.clearGroups && ng.clearGroups(); return ng; });
-    const g = mergeGeometries(norm, false);
+  // ---- per face: things that hang from or stand on the gantry
+  for (const F of c.FACES) { const fi = c.faceInfo[F.id], o = fi.o, r = fi.r, n = fi.n, SC = c.SC, PX = c.PX, TH = c.TH, Wf = F.cols * PX, Hf = F.tiers * TH;
+    const at = (x, y, z) => V(0, 0, 0).copy(o).addScaledVector(r, x).addScaledVector(n, z).add(V(0, y, 0)), B = new T.Matrix4().makeBasis(r, V(0, 1, 0), n);
+    const zRail = .12 + SC + .965 * SC, bays = Math.ceil(F.cols / 2), rodX = b => Math.min(b * 2 * PX, Wf);
+    // one fixed service ladder up the outside of the gantry, bolted to every deck edge
+    { const xl = F.id === 'S' ? Wf - .02 : .02, zl = zRail + .13, y0 = F.y0 + .17 - .1, y1 = F.y0 + Hf + .05, st = [.10, .105, .12];
+      for (const sg of [-1, 1]) bx(at(xl + sg * .2, (y0 + y1) / 2, zl), .04, y1 - y0, .04, st, B);
+      for (let y = y0 + .2; y < y1 - .1; y += .3) bx(at(xl, y, zl), .4, .025, .03, [.17, .175, .19], B);
+      for (let t = 0; t < F.tiers; t++) for (const sg of [-1, 1]) bx(at(xl + sg * .2, F.y0 + t * TH + .17 - .05, (zRail + zl) / 2 + .02), .03, .04, zl - zRail + .06, st, B);
+      for (let t = 0; t < F.tiers; t++) for (const sg of [-1, 1]) bx(at(xl + sg * .2, F.y0 + t * TH + .17 + 1.1 * SC, (zRail + zl) / 2), .025, .03, zl - zRail, st, B); }
+    for (let t = 0; t < F.tiers; t++) { const yd = F.y0 + t * TH + .17, yRail = yd + 1.115 * SC + .03;
+      // a washing line tied between two hanger rods, above head height: pegs, things folded over it
+      for (let b = 0; b < bays; b++) { if (F.id === 'S' ? t === 1 : rn() < .5) continue; const x0 = rodX(b), x1 = rodX(b + 1); if (x1 - x0 < 1.0) continue; const yl = yd + 1.8 + rn() * .4, sag = .07 + rn() * .05, zl = zRail;
+        const lineY = x => yl - sag * 4 * ((x - x0) / (x1 - x0)) * (1 - (x - x0) / (x1 - x0));
+        add(mr1Tube(null, [0, .2, .4, .6, .8, 1].map(q => { const x = x0 + (x1 - x0) * q, p = at(x, lineY(x), zl); return [p.x, p.y, p.z]; }), .012, [.6, .58, .5], 5));
+        for (const xe of [x0, x1]) bx(at(xe, yl, zl), .1, .06, .1, [.5, .48, .4], B);                                                                  // the knots round the rods
+        const peg = (x, y) => bx(at(x, y + .012, zl), .02, .07, .034, [.5, .36, .18], B);
+        let x = x0 + .3; while (x < x1 - .34) { const kind = rn(), rgb = CL[Math.floor(rn() * CL.length)], yy = lineY(x) - .004;
+          if (kind < .35) { const w = .36 + rn() * .1, L = .46 + rn() * .12;                                                                             // shirt pegged at the shoulders: body and two sleeves
+            cloth([at(x, yy, zl + .014), at(x, yy - L * .33, zl + .02), at(x, yy - L * .66, zl + .016), at(x, yy - L, zl + .012)], w, r, rgb, false);
+            for (const sg of [-1, 1]) cloth([at(x + sg * (w / 2 + .01), yy - .02, zl + .014), at(x + sg * (w / 2 + .08), yy - .13, zl + .02), at(x + sg * (w / 2 + .12), yy - .26, zl + .014)], .12, r, rgb.map(v => v * .88), false);
+            peg(x - w * .36, yy); peg(x + w * .36, yy); x += w + .34 + rn() * .1; }
+          else if (kind < .6) { const L = .66 + rn() * .15; for (const sg of [-1, 1]) cloth([at(x + sg * .09, yy, zl + .014), at(x + sg * .1, yy - L * .5, zl + .02), at(x + sg * .11, yy - L, zl + .014)], .17, r, rgb, false); peg(x - .1, yy); peg(x + .1, yy); x += .5 + rn() * .1; }      // trousers
+          else { const w = .42 + rn() * .2, L = .5 + rn() * .2, st = rn() < .5;                                                                          // a towel folded over the line: a long front, a shorter back
+            cloth([at(x, yy + .012, zl), at(x, yy, zl + .016), at(x, yy - L * .33, zl + .022), at(x, yy - L * .66, zl + .016), at(x, yy - L, zl + .02)], w, r, rgb, st);
+            cloth([at(x, yy + .012, zl), at(x, yy, zl - .016), at(x, yy - L * .3, zl - .022), at(x, yy - L * .55, zl - .016)], w, r, rgb.map(v => v * .8), st); x += w + .16 + rn() * .1; } } }
+      // on the rail: one striped towel laid over it; on the deck: shoes outside some cabins
+      if (rn() < .7) { const x = .5 + rn() * (Wf - 1.3), w = .5 + rn() * .2, a = .22 + rn() * .1, b = .16 + rn() * .08, rgb = CL[Math.floor(rn() * CL.length)], st = true;
+        cloth([at(x, yRail + .012, zRail), at(x, yRail, zRail + .034), at(x, yRail - a * .4, zRail + .04), at(x, yRail - a * .75, zRail + .036), at(x, yRail - a, zRail + .04)], w, r, rgb, st);
+        cloth([at(x, yRail + .012, zRail), at(x, yRail, zRail - .034), at(x, yRail - b * .5, zRail - .04), at(x, yRail - b, zRail - .036)], w, r, rgb.map(v => v * .8), st); }
+      for (let cc = 0; cc < F.cols; cc++) { if (rn() > .6) continue; const xc = (cc + .5) * PX, sx0 = xc - .2 + rn() * .3, rg = rn() < .5 ? [.07, .07, .09] : CL[Math.floor(rn() * CL.length)].map(v => v * .7);
+        for (const q of [0, .11]) bx(at(sx0 + q, yd + .048, .12 + SC + .15), .075, .05, .22, rg, B, [0, (rn() - .5) * .5, 0]); }
+    }
+  }
+  if (parts.length) { for (const g of parts) { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); g.clearGroups(); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); }
+    const g = mergeGeometries(parts, false);
     if (g) { g.computeBoundingBox(); g.computeBoundingSphere();
-      const m = new T.MeshStandardMaterial({ name: 'c341-props', color: 0xffffff, vertexColors: true, roughness: .86, metalness: 0, side: T.DoubleSide, envMap: (typeof ENV_NIGHT !== 'undefined' ? ENV_NIGHT : null), envMapIntensity: .25 });
+      const m = new T.MeshStandardMaterial({ name: 'c341-props', color: 0xffffff, vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide, envMap: (typeof ENV_NIGHT !== 'undefined' ? ENV_NIGHT : null), envMapIntensity: .2 });
+      m.onBeforeCompile = sh => {                                                  // worn, hand-painted: mottling and scuffs from noise in page space
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp375;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp375 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp375;\nfloat h375(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat n375(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h375(i), h375(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h375(i + vec3(0.0, 1.0, 0.0)), h375(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h375(i + vec3(0.0, 0.0, 1.0)), h375(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h375(i + vec3(0.0, 1.0, 1.0)), h375(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }')
+          .replace('#include <color_fragment>', '#include <color_fragment>\n{ float nA375 = n375(vWp375 * 6.0), nB375 = n375(vWp375 * 29.0); diffuseColor.rgb *= .72 + .4 * nA375; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.42, .37, .31), smoothstep(.58, .85, nA375 * .55 + nB375 * .45) * .65); }'); };
+      m.customProgramCacheKey = () => 'c341-props-v2';
       const mesh = new T.Mesh(g, m); mesh.name = 'capsule341-mr1-props'; mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-      c.scene.add(mesh); c.added.push(mesh); out.props = parts.length; out.tris += g.index.count / 3; norm.forEach(x => x.dispose()); c.hooks.push(() => { const lo = (typeof CFG !== 'undefined' && CFG.quality === 'low'); if (mesh.visible === lo) mesh.visible = !lo; }); } }
+      c.scene.add(mesh); c.added.push(mesh); out.props = parts.length; out.tris += g.index.count / 3; parts.forEach(x => x.dispose()); c.hooks.push(() => { const lo = (typeof CFG !== 'undefined' && CFG.quality === 'low'); if (mesh.visible === lo) mesh.visible = !lo; }); }
+    else out.mergeFailed = true; }
   return out;
 }
 
@@ -20216,7 +20293,7 @@ const MR1_KURO = [
   [18.40, 20.14, .78, 0, .46, 0, -1, 'v2', 'seated'], [19.30, 20.14, .78, 180, .46, 1, 2, 'v5', 'mr1SitChin'],
   [20.14, 18.76, .78, -90, .46, 1, 2, 'v4', 'mr1SitWork'], [20.14, 17.84, .78, 90, .46, 0, -1, 'v0', 'mr1SitPhone'],
   [17.62, 19.80, 3.50, 90, 0, 1, -1, 'v3', 'stand2'], [18.50, 19.80, 3.50, 90, 0, 0, -1, 'v6', 'stand2'],
-  [18.20, 19.64, 6.62, 90, .46, 0, -1, 'v7', 'mr1SitWork'], [19.64, 18.60, 6.62, 0, .46, 1, 2, 'v1', 'seated'],
+  [18.20, 19.64, 6.62, 90, .46, 0, -1, 'v7', 'mr1SitWork'], [19.58, 18.55, 6.62, 5, .46, 1, 2, 'v1', 'mr1SitNap'],
   [17.02, 20.05, 8.51, 0, .46, 0, 1, 'v4', 'seated'], [17.98, 20.05, 8.51, 180, .46, 1, -1, 'v0', 'mr1SitBack'], [19.60, 18.30, 8.51, 0, .46, 2, -1, 'v2', 'mr1SitChin']];
 const MR1_LOOK = [   // linear rgb: skin, hair, top, legs, accent / scarf
   [[.78, .52, .38], [.04, .03, .03], [.42, .30, .07], [.07, .08, .12], [.5, .08, .1]], [[.40, .25, .17], [.02, .02, .02], [.08, .25, .26], [.09, .09, .11], [.8, .5, .1]],
@@ -20234,14 +20311,17 @@ async function runMr1Kuro() {
     A.mr1SitPhone = (J, t, f) => { sit(J, t, f); J.glassR = 0; J.shR[0] = .95; J.elR = 1.75 + .04 * Math.sin(t * 4.2 + f.ph); J.twR = .7; J.shR[1] = .2; J.phone = 1; J.head[0] = .3; J.head[1] *= .3; J.tor[1] *= .3; J.glow = .7 + .3 * Math.sin(t * 6 + f.ph * 3) * Math.sin(t * 1.3 + f.ph); J.shL[0] = .5; J.elL = 1.4; J.shL[1] = .2; J.twL = 0; };
     A.mr1SitWork = (J, t, f) => { sit(J, t, f); J.glassR = 0; J.tor[0] = .2; J.tor[1] = 0; J.head[0] = .22; J.head[1] = .1 * Math.sin(t * .3 + f.ph); J.shL[0] = .62; J.elL = 1.25 + .04 * Math.sin(t * 6.1 + f.ph); J.shL[1] = .1; J.twL = 0; J.shR[0] = .62; J.elR = 1.25 + .04 * Math.sin(t * 7.3 + f.ph * 2); J.shR[1] = .1; J.twR = 0; };
     A.mr1SitChin = (J, t, f) => { sit(J, t, f); J.tor[0] = .2; J.shL[0] = .95; J.elL = 2.35; J.shL[1] = .12; J.twL = .2; J.head[2] = .1; J.head[0] = .06; };
+    A.mr1SitLow = (J, t, f) => { A.mr1SitWork(J, t, f); J.tor[0] = .46; J.head[0] = -.12; J.head[1] = .5 + .2 * Math.sin(t * .27 + f.ph); J.shL[0] = .85; J.elL = .95; J.shR[0] = .85; J.elR = .95 + .04 * Math.sin(t * 1.3 + f.ph); };   // elbows on the table, looking out of the window: the upper body stays below the slab edge
+    A.mr1SitNap = (J, t, f) => { sit(J, t, f); J.glassR = 0; J.tor[0] = .95 + .02 * Math.sin(t * .8 + f.ph); J.tor[1] = 0; J.head[0] = .25; J.head[1] = .5; J.shL[0] = 1.15; J.elL = 1.9; J.shL[1] = .25; J.twL = 0; J.shR[0] = 1.15; J.elR = 1.9; J.shR[1] = .25; J.twR = 0; };   // asleep over the table, head on the folded arms: this seat's head is hidden by the slab above when the figure sits upright (also on main)
     A.mr1SitBack = (J, t, f) => { sit(J, t, f); J.tor[0] = -.1 + .02 * Math.sin(t * .5 + f.ph); J.shL[0] = .25; J.elL = 1.35; J.shL[1] = .1; J.twL = 0; };
     const figs = MR1_KURO.map(([x, z, y0, deg, seat, , , v, anim], i) => { const th = deg * Math.PI / 180, fx = Math.cos(th), fz = Math.sin(th), L = MR1_LOOK[i], back = seat ? -.05 : 0;
-      const f = { v, pos: [x + fx * back, y0, z + fz * back], yaw: Math.PI / 2 - th, anim, ph: (i * .37 + .11) % 1, tm: 1, sc: [.97, 1.03, .93, 1.0, .95, 1.02, 1.0, .96, 1.04, .98, .94, 1.01, .97][i], turn: .5, lean: .12, drinks: i % 3 !== 1, restL: i % 2 === 0 };
+      const f = { v, pos: [x + fx * back, y0, z + fz * back], yaw: Math.PI / 2 - th, anim, ph: (i * .37 + .11) % 1, tm: 1, sc: [.97, 1.03, .93, 1.0, .95, 1.02, 1.0, .96, 1.04, .94, .94, 1.01, .97][i], turn: .5, lean: .12, drinks: i % 3 !== 1, restL: i % 2 === 0 };
       if (seat) { f.seat = seat; f.seatFlex = seat > .6 ? 1.12 : 1.40; }
       if (anim === 'stand2') { f.mode = i === 6 ? 'drink' : 'phone'; f.pos = [x, y0, i === 6 ? 19.76 : 19.72]; f.yaw += i === 6 ? -.35 : .5; }
-      f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: P.NEON[(i * 5 + 1) % P.NEON.length].map(q => q * .55), visor: P.NEON[(i * 5 + 3) % P.NEON.length].map(q => q * .6), gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
+      f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: L[4].map(q => q * .8), visor: [.10, .10, .12], gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
       return f; });
-    const c = P.cluster('kuro', figs, { rim: 0xffb070, rimK: .22, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    const c = P.cluster('kuro', figs, { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    for (let i = 0; i < figs.length; i++) { const o = i * (16 * 4 + 13) * 4 + 16 * 16; for (const q of ['trim', 'visor', 'drink']) c.data[o + P.RN[q] * 4 + 3] = 0; } c.tex.needsUpdate = true;   // painted figures: piping, glasses and cups do not glow (the phone screens still do)
     api.root.updateWorldMatrix(true, false); for (const m of [c.mesh, c.meshLo]) { if (!m) continue; m.layers.set(1); api.root.add(m); m.updateMatrixWorld(true); }
     api.clusters.push(c); c.setLod(camera.zoom >= 4.6 && !(typeof CFG !== 'undefined' && CFG.quality === 'low'));
     // the shared LOD loop of the people block only acts on a change, so this cluster follows the zoom itself as well
