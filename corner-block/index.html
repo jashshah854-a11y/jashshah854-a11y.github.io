@@ -19890,8 +19890,8 @@ async function run341cBody(added) {
   // ---------------------------------------------------------------- materials
   const shellMat = patch(new T.MeshStandardMaterial({ color: 0xffffff, roughness: .36, metalness: .22, envMap: ENV_NIGHT, envMapIntensity: .55 }), 'c341shell', {
     vdecl: VDECL, vtx: VTX_POD,
-    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }' + (MR1 ? ' float vn341(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = h341(i.x + i.y * 57.0), b = h341(i.x + 1.0 + i.y * 57.0), c = h341(i.x + (i.y + 1.0) * 57.0), d = h341(i.x + 1.0 + (i.y + 1.0) * 57.0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }' : ''),
-    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;' + (MR1 ? ' { vec2 p341 = vec2(vL341.x + vL341.z * .8, vL341.y + vL341.z * .35) + vX341.x * 23.0; float w341 = vW341.y; float nA341 = vn341(p341 * 2.6), nB341 = vn341(p341 * 8.0 + 7.0), nC341 = vn341(p341 * 27.0 + 3.0); float blot341 = smoothstep(.48, .78, nA341 * .65 + nB341 * .35), grime341 = smoothstep(.95, .45, vMask341.r) * .55 + smoothstep(-.22, -.57, vL341.y) * .5 + smoothstep(.3, .57, vL341.y) * step(.6, vL341.z) * .25 * nB341; if (vX341.z > .6) { vec3 bc341 = vX341.z < .76 ? vec3(.30, .40, .50) : (vX341.z < .9 ? vec3(.55, .24, .18) : vec3(.42, .45, .26)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * bc341 * 1.5, smoothstep(-.10, -.13, vL341.y + .05 * (vX341.x - .5))); } diffuseColor.rgb *= mix(vec3(1.0), vec3(.50, .43, .35), clamp(w341 * (grime341 + blot341 * .55), 0.0, .8)); float chip341 = step(.84 - w341 * .1, nC341) * smoothstep(.35, .7, nB341) * w341; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .11, .10), chip341 * .8); }' : '')]   /* RUN374M: grime in the hollows and along the bottom, faded blotches, chipped paint, a painted band on some pods; a different amount on every pod */,
+    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }' + (MR1 ? ' float hv341(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float vn341(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hv341(i), hv341(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hv341(i + vec3(0.0, 1.0, 0.0)), hv341(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(hv341(i + vec3(0.0, 0.0, 1.0)), hv341(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hv341(i + vec3(0.0, 1.0, 1.0)), hv341(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }' : ''),
+    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;' + (MR1 ? ' { vec3 p341 = vL341 + vec3(23.0, 11.0, 7.0) * vX341.x; float w341 = vW341.y; float nA341 = vn341(p341 * 2.6), nB341 = vn341(p341 * 8.0 + 7.0), nC341 = vn341(p341 * 24.0 + 3.0), nD341 = vn341(p341 * 6.5 + 17.0); float blot341 = smoothstep(.48, .78, nA341 * .65 + nB341 * .35), grime341 = smoothstep(.95, .45, vMask341.r) * .55 + smoothstep(-.22, -.57, vL341.y) * .5 + smoothstep(.3, .57, vL341.y) * step(.6, vL341.z) * .25 * nB341; if (vX341.z > .6) { vec3 bc341 = vX341.z < .76 ? vec3(.30, .40, .50) : (vX341.z < .9 ? vec3(.55, .24, .18) : vec3(.42, .45, .26)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * bc341 * 1.5, smoothstep(-.10, -.13, vL341.y + .05 * (vX341.x - .5))); } diffuseColor.rgb *= mix(vec3(1.0), vec3(.50, .43, .35), clamp(w341 * (grime341 + blot341 * .55), 0.0, .8)); float edge341 = clamp(max(smoothstep(.50, .71, abs(vL341.x)), smoothstep(.36, .55, abs(vL341.y))) * smoothstep(.55, .9, vL341.z) + (1.0 - smoothstep(-.56, -.30, vL341.y)) * .45, 0.0, 1.0); float th341 = .82 - w341 * (.035 + .17 * edge341); float chip341 = smoothstep(th341, th341 + .02, nD341 * .7 + nC341 * .3); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.17, .15, .14), vec3(.22, .12, .07), smoothstep(.50, .74, nB341)) * (.8 + .4 * nC341), chip341 * .92); }' : '')]   /* RUN374M: grime in the hollows and along the bottom, faded blotches, a painted band on some pods, and (fix round 3) paint chipped off in patches down to dark primer and rust, most along the front edges and the bottom; noise in three dimensions, so no face stretches it into veins; a different amount on every pod */,
       ['#include <emissivemap_fragment>', `
         vec3 gl341 = mix(vec3(1.0), vC341, .55) * (vS341.y > .0 ? .8 : 1.8);
         totalEmissiveRadiance += gl341 * (vS341.x * .80 + .03) * vMask341.g;
@@ -20003,7 +20003,7 @@ try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.erro
        Everything but the streaks is merged into the kit's existing draws. Phone tier: kinds, sizes, tilt and colour only, with the kit's own materials.
    (3) Capsule pods: the grid stays. Both tiers: a matte shell, blotchy grime and chipped paint in a different amount on every pod, a painted band on some, each pod seated a few cm in or out and
        a little off level, two dark out-of-service pods and four with a flickering lamp. Desktop: real door types as geometry (porthole plate, roller shutter, striped awning, boarded hatch, open hatch on a lit cabin,
-       add-on cooler) and the things people leave about, each hanging from or standing on something (one fixed ladder outside the gantry, washing lines tied to the hanger rods, towels and umbrellas on the rail, shoes):
+       add-on cooler) and the things people leave about, each hanging from or standing on something (washing lines tied to the hanger rods, towels on the rail, shoes; no ladder since fix round 3):
        two added draws (cabins, add-ons and props).
    The functions below are called from the three model blocks; shared state lives in window.__MR1__ (made beside the switch, early in the page). ?mr1dbg=1 paints the wall streaks magenta. */
 function mr1Hash(a, b, c, k) { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + k * 5.3117) * 43758.5453; return s - Math.floor(s); }
@@ -20039,9 +20039,10 @@ function mr1WacUnit(c, nm, M) {
   const r = h(2); let kind = r < (near ? .20 : .08) ? 'gone' : r < .50 ? 'aged' : r < .56 ? 'steel' : r < .64 ? 'dark' : 'std';
   if (near && near.kind === kind) kind = kind === 'aged' ? 'std' : 'aged';                     // close neighbours never share a kind
   const age = kind === 'aged' ? .45 + .55 * h(9) : kind === 'std' ? .55 * h(9) * h(9) : .2 + .5 * h(9);
-  const s = 1 - .26 * Math.pow(h(3), 1.4), dx = (h(4) - .5) * (1 - s) * .8, dy = (h(5) - .5) * (1 - s) * .5;      // the old slot or smaller, moved only inside the room that frees
+  const s = 1 - .26 * Math.pow(h(3), 1.4), dx = (h(4) - .5) * (1 - s) * .8;      // the old slot or smaller, moved sideways only inside the room that frees
   const rz = h(6) < (kind === 'aged' ? .5 : .2) ? (h(7) - .5) * .13 : (h(7) - .5) * .02, rx = kind === 'aged' ? .015 + .05 * h(8) : 0;
-  const M2 = new T.Matrix4().multiplyMatrices(M, new T.Matrix4().compose(new T.Vector3(dx, dy, 0), new T.Quaternion().setFromEuler(new T.Euler(rx, 0, rz)), new T.Vector3(s, s, s)));
+  // fix round 3: a unit shrinks and tilts about the middle of its feet (y = -.30 in the kit), so it stays seated on its sill or bracket; the lower foot of a tilted unit rests on it
+  const M2 = new T.Matrix4().multiplyMatrices(M, new T.Matrix4().makeTranslation(dx, -.3 + .43 * s * Math.abs(Math.sin(rz)), 0)).multiply(new T.Matrix4().compose(new T.Vector3(0, 0, 0), new T.Quaternion().setFromEuler(new T.Euler(rx, 0, rz)), new T.Vector3(s, s, s))).multiply(new T.Matrix4().makeTranslation(0, .3, 0));
   const led = kind === 'aged' ? h(10) < .25 : h(10) < .78, fanK = kind === 'aged' ? (h(11) < .4 ? 0 : .4) : 1;
   const paint = W.PAINT[Math.floor(h(12) * W.PAINT.length) % W.PAINT.length], ph = h(13) * 6.283, tone = [1, .8, .6, .42][Math.floor(h(14) * 4) % 4], dirty = kind !== 'aged' && h(16) < .55;      // bare metal: its own tone per unit, dust and rust on about half
   const u = { p: [px, py, pz], n: [e[8], e[9], e[10]], kind, nm, age, s, led, M2, paint };
@@ -20103,12 +20104,12 @@ function mr1WacFinish(c) {
   const sP = [], sN = [], sC = [], sI = []; W.stainList = [];
   const quad = (P4, C4, n) => { const o = sP.length / 3; for (let k = 0; k < 4; k++) { sP.push(P4[k].x, P4[k].y, P4[k].z); sN.push(n.x, n.y, n.z); sC.push(C4[k][0], C4[k][1], C4[k][2], C4[k][3]); }
     const fl = e3.subVectors(P4[1], P4[0]).cross(d3.subVectors(P4[2], P4[0])).dot(n) < 0; if (fl) sI.push(o, o + 2, o + 1, o, o + 3, o + 2); else sI.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  const DARK = [.022, .018, .015], RUSTB = [.52, .21, .07], PALE = [.55, .52, .44];
+  const DARK = [.022, .018, .015], RUSTB = [.52, .21, .07], PALE = [.36, .34, .29];      // fix round 3: lime is duller (it read as light bars under a bright sign)
   for (let ui = 0; ui < units.length; ui++) { const u = units[ui], hk = k => mr1Hash(u.p[0], u.p[1], u.p[2], k + 40);
     const X = new T.Matrix4().multiplyMatrices(c.winv, u.M2), me = u.M2.elements, sx = Math.hypot(me[0], me[1], me[2]), sy = Math.hypot(me[4], me[5], me[6]);
     const n = new T.Vector3(me[8], me[9], me[10]).normalize(), up = new T.Vector3(0, 1, 0), rt = new T.Vector3().crossVectors(up, n).normalize(), org = new T.Vector3(me[12], me[13], me[14]);
     let gap = 9; for (const v of units) { if (v === u || v.kind === 'gone') continue; const dv = e3.set(v.p[0] - u.p[0], v.p[1] - u.p[1], v.p[2] - u.p[2]); if (Math.abs(dv.dot(rt)) < .75 && Math.abs(dv.dot(n)) < .4 && dv.y < -.2 && -dv.y < gap) gap = -dv.y; }
-    const rusty = [.36, .19, .09], galv = [.62, .58, .52];
+    const rusty = [.36, .19, .09], galv = [.33, .32, .30], dull = g => { g.setAttribute('aAge', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(.3), 1)); return g; };      // fix round 3: small added metal parts are matte and dull (the kit's steel mirrors the pink signs)
     if (u.kind === 'gone') {                                                             // a unit that was taken down: two heavy brackets, capped pipes, a cut cable
       for (const bx of [-.3, .3]) { put(aged, mr1Box(X, bx, -.3, .17, .045, .045, .34, rusty), 'hi'); put(aged, mr1Box(X, bx, -.14, .022, .045, .36, .045, rusty), 'hi'); put(aged, mr1Box(X, bx, -.2, .11, .03, .03, .30, rusty, [.75, 0, 0]), 'hi'); put(aged, mr1Box(X, bx, -.3, .17, .06, .06, .34, rusty), 'lo'); }
       put(KM['rk312-copper'], mr1Tube(X, [[.47, -.2, .01], [.47, -.14, .05], [.47, -.06, .07]], .011, [.7, .7, .7]), 'hi'); put(KM['rk312-copper'], mr1Tube(X, [[.51, -.2, .01], [.51, -.15, .04], [.51, -.1, .05]], .011, [.6, .6, .6]), 'hi');
@@ -20120,14 +20121,14 @@ function mr1WacFinish(c) {
       if (hk(4) < .4) { const side = hk(5) < .5 ? 1 : -1, x0 = side * .44, x1 = side * .5, top = .12 + .3 * hk(6);                 // pipe run to the wall: copper and its white lagging, with a wall plate
         put(KM['rk312-copper'], mr1Tube(X, [[x0, -.16, .1], [x1, -.15, .05], [x1, top * .5, .03], [x1, top, .028]], .008 / sx, [.75, .75, .75]), 'hi');
         put(aged, mr1Tube(X, [[x0, -.11, .1], [x1 + side * .035, -.1, .05], [x1 + side * .035, top * .5, .035], [x1 + side * .035, top, .03]], .014 / sx, [.5, .5, .47]), 'hi');
-        put(KM['rk312-steel'], mr1Box(X, x1 + side * .018, top + .03, .014, .1, .07, .028, galv), 'hi'); }
+        put(aged, dull(mr1Box(X, x1 + side * .018, top + .03, .014, .1, .07, .028, galv)), 'hi'); }
       const hood = hk(7) < .17 && u.kind !== 'std';
       if (hood) { for (const lod of ['hi', 'lo']) put(aged, mr1Box(X, 0, .37, .2, .99, .016, .42, u.kind === 'aged' ? [.3, .24, .16] : [.2, .21, .23], [.24, 0, 0]), lod);       // sheet-metal rain hood
-        for (const bx of [-.47, .47]) put(KM['rk312-steel'], mr1Box(X, bx, .32, .09, .012, .1, .18, galv), 'hi'); }
-      if (u.p[1] < 6.2 && hk(8) < .55) { const cg = [.42, .3, .22];                                                                 // low units: a welded cage, rusting
-        for (let i = 0; i < 8; i++) put(KM['rk312-steel'], mr1Box(X, -.455 + i * .13, -.02, .365, .012, .72, .012, cg), 'hi');
-        for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, 0, by, .365, .95, .016, .016, cg), 'hi');
-        for (const bx of [-.465, .465]) for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, bx, by, .18, .014, .014, .37, cg), 'hi'); }
+        for (const bx of [-.47, .47]) put(aged, dull(mr1Box(X, bx, .32, .09, .012, .1, .18, galv)), 'hi'); }
+      if (u.p[1] < 6.2 && hk(8) < .55) { const cg = [.15, .145, .14], ca = g => { g.setAttribute('aAge', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(.45), 1)); return g; };      // low units: a welded cage of dull dark bar, a little rust. Matte paint material (the kit's steel mirrored the pink signs); it stands on the sill with the unit (feet at y = -.30)
+        for (let i = 0; i < 8; i++) put(aged, ca(mr1Box(X, -.455 + i * .13, .02, .365, .012, .64, .012, cg)), 'hi');
+        for (const by of [-.292, .33]) put(aged, ca(mr1Box(X, 0, by, .365, .95, .016, .016, cg)), 'hi');
+        for (const bx of [-.465, .465]) for (const by of [-.292, .33]) put(aged, ca(mr1Box(X, bx, by, .18, .014, .014, .37, cg)), 'hi'); }
       else if (!hood && hk(9) < .16) { put(aged, mr1Box(X, -.05, .315, .16, .5, .022, .2, [.3, .2, .11], [0, .12, 0]), 'hi'); put(aged, mr1Box(X, .08, .355, .16, .2, .06, .1, [.4, .15, .08], [0, -.3, 0]), 'hi'); }      // a plank and a brick to stop the rattle
     }
     // rust and grime that ran down the wall: from each bracket foot and from the drain. A streak follows the wall it finds (over a ledge too) and ends where the wall ends (glass, open air) or another unit begins.
@@ -20137,18 +20138,20 @@ function mr1WacFinish(c) {
       quad([at(-a - f, b + f, off), at(a + f, b + f, off), at(a, b, off), at(-a, b, off)], [cO, cO, cI, cI], n); quad([at(-a, -b, off), at(a, -b, off), at(a + f, -b - f, off), at(-a - f, -b - f, off)], [cI, cI, cO, cO], n);
       quad([at(-a - f, -b - f, off), at(-a - f, b + f, off), at(-a, b, off), at(-a, -b, off)], [cO, cO, cI, cI], n); quad([at(a, -b, off), at(a, b, off), at(a + f, b + f, off), at(a + f, -b - f, off)], [cI, cI, cO, cO], n); }
     const tries = [[-.3 * sx, old ? .85 : .4], [.3 * sx, old ? .85 : .4], [(hk(12) - .5) * .3 * sx, .5], [-.56 * sx, old ? .5 : .15], [.56 * sx, old ? .5 : .15]];
-    for (let ti = 0; ti < tries.length; ti++) { if (hk(20 + ti) > tries[ti][1]) continue; const xs = tries[ti][0], want = Math.min(.55 + 1.7 * hk(30 + ti), gap - .3); if (want < .3) continue;
+    let nSt = 0, limed = false;                                                   // fix round 3: at most three streaks under one unit, one of them with lime, each its own length
+    for (let ti = 0; ti < tries.length && nSt < 3; ti++) { if (hk(20 + ti) > tries[ti][1]) continue; const xs = tries[ti][0], want = Math.min(.55 + 1.7 * hk(30 + ti), gap - .3); if (want < .3) continue;
       const step = .24, rows = [[yb + .05, .4 - d0]]; let dp = d0;
       for (let j = 1; j * step <= want + .01; j++) { const yy = yb - j * step, dj = wallAt(o3.copy(at(xs, yy, .4)), n, far); if (dj === null || Math.abs(dj - dp) > .2) break; rows.push([yy, .4 - dj]); dp = dj; }
       if (rows.length < 3) continue;
+      rows.length = Math.max(3, Math.round((rows.length - 1) * (.7 + .3 * hk(100 + ti))) + 1); nSt++;
       const J = rows.length - 1, lean = (hk(70 + ti) - .5) * .05, hw = (.09 + .12 * hk(60 + ti)) * (ti === 2 ? 1.4 : 1), A = (old ? .8 + .15 * u.age : .55 + .3 * hk(40 + ti)) * (ti > 2 ? .8 : 1), sd = hk(80 + ti) < .5 ? 1 : -1;
-      const band = (xo, hwb, colr, Ab) => { for (let j = 0; j < J; j++) { const f0 = j / J, f1 = (j + 1) / J, a0 = Ab * Math.pow(1 - f0, .7), a1 = Ab * Math.pow(1 - f1, .7) * (j + 1 === J ? 0 : 1), w0 = hwb * (1 - .45 * f0), w1 = hwb * (1 - .45 * f1), x0 = xs + xo + lean * f0, x1 = xs + xo + lean * f1, o0 = rows[j][1] + .008, o1 = rows[j + 1][1] + .008;
+      const band = (xo, hwb, colr, Ab, Jb) => { const J = Jb || rows.length - 1; for (let j = 0; j < J; j++) { const f0 = j / J, f1 = (j + 1) / J, a0 = Ab * Math.pow(1 - f0, .7), a1 = Ab * Math.pow(1 - f1, .7) * (j + 1 === J ? 0 : 1), w0 = hwb * (1 - .45 * f0), w1 = hwb * (1 - .45 * f1), x0 = xs + xo + lean * f0, x1 = xs + xo + lean * f1, o0 = rows[j][1] + .008, o1 = rows[j + 1][1] + .008;
         const c0 = [colr[0], colr[1], colr[2], a0], c1 = [colr[0], colr[1], colr[2], a1], z0 = [colr[0], colr[1], colr[2], 0];
         quad([at(x0 - w0, rows[j][0], o0), at(x0, rows[j][0], o0), at(x1, rows[j + 1][0], o1), at(x1 - w1, rows[j + 1][0], o1)], [z0, c0, c1, z0], n);
         quad([at(x0, rows[j][0], o0), at(x0 + w0, rows[j][0], o0), at(x1 + w1, rows[j + 1][0], o1), at(x1, rows[j + 1][0], o1)], [c0, z0, z0, c1], n); } };
       band(0, hw, DARK, A);                                                        // the wet, dirty core: shows on brick and pale walls
       if (old) band(hw * .55 * sd, hw * .6, RUSTB, A * .9);                        // rust beside it: shows on dark walls
-      if (hk(90 + ti) < (old ? .8 : .5)) band(-hw * .6 * sd, hw * .45, PALE, .5);              // lime left by the water
+      if (!limed && hk(90 + ti) < (old ? .6 : .35)) { limed = true; band(-hw * .5 * sd, hw * .3, PALE, .24, Math.max(2, Math.round(J * (.4 + .4 * hk(110 + ti))))); }              // lime left by the water: thin, faint, shorter than the dirt
       W.stainList.push([+(u.p[0] + rt.x * xs).toFixed(2), +u.p[1].toFixed(2), +(u.p[2] + rt.z * xs).toFixed(2), +((J * step)).toFixed(2), u.kind, +n.x.toFixed(1), +n.z.toFixed(1)]); }
   }
   if (sI.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(sP, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(sN, 3)); g.setAttribute('color', new T.Float32BufferAttribute(sC, 4)); g.setIndex(sI); g.applyMatrix4(c.winv); g.computeBoundingBox(); g.computeBoundingSphere();
@@ -20256,12 +20259,7 @@ function mr1PodExtras(c) {
   for (const F of c.FACES) { const fi = c.faceInfo[F.id], o = fi.o, r = fi.r, n = fi.n, SC = c.SC, PX = c.PX, TH = c.TH, Wf = F.cols * PX, Hf = F.tiers * TH;
     const at = (x, y, z) => V(0, 0, 0).copy(o).addScaledVector(r, x).addScaledVector(n, z).add(V(0, y, 0)), B = new T.Matrix4().makeBasis(r, V(0, 1, 0), n);
     const zRail = .12 + SC + .965 * SC, bays = Math.ceil(F.cols / 2), rodX = b => Math.min(b * 2 * PX, Wf);
-    // one fixed service ladder up the outside of the gantry, bolted to every deck edge
-    { const xl = F.id === 'S' ? Wf - .02 : .02, zl = zRail + .13, y0 = F.y0 + .17 - .1, y1 = F.y0 + Hf + .05, st = [.10, .105, .12];
-      for (const sg of [-1, 1]) bx(at(xl + sg * .2, (y0 + y1) / 2, zl), .04, y1 - y0, .04, st, B);
-      for (let y = y0 + .2; y < y1 - .1; y += .3) bx(at(xl, y, zl), .4, .025, .03, [.17, .175, .19], B);
-      for (let t = 0; t < F.tiers; t++) for (const sg of [-1, 1]) bx(at(xl + sg * .2, F.y0 + t * TH + .17 - .05, (zRail + zl) / 2 + .02), .03, .04, zl - zRail + .06, st, B);
-      for (let t = 0; t < F.tiers; t++) for (const sg of [-1, 1]) bx(at(xl + sg * .2, F.y0 + t * TH + .17 + 1.1 * SC, (zRail + zl) / 2), .025, .03, zl - zRail, st, B); }
+    // (fix round 3: no service ladder. Anything that stands out in front of the pods crosses their faces from some camera, so the tower has none)
     for (let t = 0; t < F.tiers; t++) { const yd = F.y0 + t * TH + .17, yRail = yd + 1.115 * SC + .03;
       // a washing line tied between two hanger rods, above head height: pegs, things folded over it
       for (let b = 0; b < bays; b++) { if (F.id === 'S' ? t === 1 : rn() < .5) continue; const x0 = rodX(b), x1 = rodX(b + 1); if (x1 - x0 < 1.0) continue; const yl = yd + 1.8 + rn() * .4, sag = .07 + rn() * .05, zl = zRail;
