@@ -531,6 +531,11 @@ const PHONE352 = (() => {
   } catch (e) { return false; }
 })();
 window.__TIER352__ = PHONE352 ? 'phone' : 'full';
+/* RUN374M_MODELROUND1_SWITCH: model round 1 (1 Dec 2026): KURO shop figures, wall condensers, capsule pods. ?mr1=0 gives the page as it was before the round.
+   The phone tier takes only what costs nothing: no added draw and no added triangle. The code is in RUN374M_MODELROUND1 (after the capsule block). */
+const MR1 = !/[?&]mr1=0(&|$)/.test(location.search);
+const MR1S = window.__MR1__ = { on: MR1, tier: PHONE352 ? 'phone' : 'full', errors: [], kuroOld: [], kuro: {}, pods: {},
+  wac: { units: [], kinds: {}, addTris: 0, PAINT: [[.50, .44, .32], [.56, .56, .52], [.30, .44, .36], [.28, .36, .46], [.40, .15, .09], [.56, .46, .22], [.26, .29, .17]] } };
 /* RUN361_CLOSEUP_A_BEGIN: close-up pass 1, part A (light pools and reflections, compiled into the lit shaders).
    What it adds to every lit material (standard, physical, lambert, phong, toon), with no new shader program, no new define and no change to any material object:
    (1) LIGHT POOLS. One small 3D picture of the block (a light volume) holds the light that the glowing surfaces (neon tubes, lit signs, lit windows) throw on what is near them.
@@ -14049,6 +14054,7 @@ async function run264kKuro() {
   const EI = { 'k264-room0': 2.2, 'k264-room1': 2.8, 'k264-room2': 3.4, 'k264-shop': 3.6 };
   let lit = 0;
   root.traverse(o => { if (!o.isMesh) return; const m = o.material, nm = m.name || '';
+    if (MR1 && /^k264-(cloth[012]|hair|skin)$/.test(nm)) MR1S.kuroOld.push(o);   /* RUN374M: the 13 figures, see runMr1Kuro */
     if (nm === 'k264-fascia') { const b = new T.MeshBasicMaterial({ map: mkTex(S.fascia), name: nm }); b.color.setScalar(1.0); o.material = b; o.castShadow = false; }
     else if (nm === 'k264-blade') { const b = new T.MeshBasicMaterial({ map: mkTex(S.blade), name: nm }); b.color.setScalar(1.15); o.material = b; o.castShadow = false; }
     else if (EI[nm] !== undefined) { m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = EI[nm]; lit++; }
@@ -16099,17 +16105,18 @@ transformed = fanp + rk312rot(position - fanp, normalize(fana), uT312 * fsp);`);
   const winv = world.matrixWorld.clone().invert();
   const acc = new Map();
   const V3 = (x, y, z) => new T.Vector3(x, y, z), Q = new T.Quaternion(), UPV = V3(0, 1, 0), rnd = (() => { let s = 312; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; })();
-  const place = (rn, M, K, cast = true, lod = '') => {
+  const place = (rn, M, K, cast = true, lod = '', fx = null) => {   /* RUN374M: fx = one unit of model round 1 (moves a part to another kit material, drops it, tints it, slows its fan); null = as before */
     const k = (K || kit)[rn]; if (!k) { diag.missing.push(rn); return; }
     const full = new T.Matrix4().multiplyMatrices(winv, M), spd = (5.5 + rnd() * 3) * (rnd() < .5 ? -1 : 1);
     for (const p of k.parts) {
-      const g = p.g.clone().applyMatrix4(full), n = g.attributes.position.count;
+      const pm = fx ? fx.mat(p.mat) : p.mat; if (!pm) continue;
+      const g = p.g.clone(); if (fx) fx.tint(g, pm, p.mat); g.applyMatrix4(full); const n = g.attributes.position.count;
       if (p.fan) {
-        const pw = p.fan.p.clone().applyMatrix4(full), aw = p.fan.a.clone().transformDirection(full), P = new Float32Array(n * 3), A = new Float32Array(n * 3), S = new Float32Array(n).fill(spd);
+        const pw = p.fan.p.clone().applyMatrix4(full), aw = p.fan.a.clone().transformDirection(full), P = new Float32Array(n * 3), A = new Float32Array(n * 3), S = new Float32Array(n).fill(fx ? spd * fx.fanK : spd);
         for (let i = 0; i < n; i++) { P.set([pw.x, pw.y, pw.z], i * 3); A.set([aw.x, aw.y, aw.z], i * 3); }
         g.setAttribute('fanp', new T.BufferAttribute(P, 3)); g.setAttribute('fana', new T.BufferAttribute(A, 3)); g.setAttribute('fsp', new T.BufferAttribute(S, 1));
       }
-      const ak = p.mat.uuid + (cast ? 'c' : 'n') + lod; if (!acc.has(ak)) acc.set(ak, { m: p.mat, cast, lod, list: [] }); acc.get(ak).list.push(g); diag.tris += (g.index.count / 3) | 0;
+      const ak = pm.uuid + (cast ? 'c' : 'n') + lod; if (!acc.has(ak)) acc.set(ak, { m: pm, cast, lod, list: [] }); acc.get(ak).list.push(g); diag.tris += (g.index.count / 3) | 0;
     }
     diag.inst++;
   };
@@ -16127,8 +16134,11 @@ transformed = fanp + rk312rot(position - fanp, normalize(fana), uT312 * fsp);`);
         for (const q of placed) { const dist = Math.hypot(q.x - px, q.y - py, q.z - pz); if (dist > 3.6) continue; if (q.d === d) s += dist < 1.5 ? 6 : 3; if (q.i === i) s += 2; }
         s += Math.max(0, use[d] / Math.max(1, total) - tgt[d]) * 8; if (s < bs) { bs = s; best = i; } });
       const [d, c] = V[best]; placed.push({ x: px, y: py, z: pz, d, i: best }); use[d]++; total++; diag.wacVariants = use; return d + c; };
-  })(), wallPlace = (vi, M) => { const nm = WAC327(M); place('rk327_' + nm, M, null, false, 'hi'); place('rk327_Lo' + nm, M, null, false, 'lo'); };
+  })(), wallPlace = (vi, M) => { const nm = WAC327(M); if (MR1) { try { mr1WacUnit(mr1Ctx(), nm, M); return; } catch (e) { console.error('[mr1 wac unit] failed', e); MR1S.errors.push('wac unit ' + (e && e.message)); } }   /* RUN374M */
+    place('rk327_' + nm, M, null, false, 'hi'); place('rk327_Lo' + nm, M, null, false, 'lo'); };
   const meshes = []; world.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material) && vis(o)) meshes.push(o); });
+  const mr1Put = (m, g, lod) => { const ak = m.uuid + 'n' + lod; if (!acc.has(ak)) acc.set(ak, { m, cast: false, lod, list: [] }); acc.get(ak).list.push(g); diag.tris += (g.index.count / 3) | 0; };   /* RUN374M */
+  let mr1C = null; const mr1Ctx = () => mr1C || (mr1C = { T, KM, env, place, put: mr1Put, winv, world, vis, meshes });
   const meshBy = re => meshes.filter(m => re.test(m.name));
   // shoprow221 AC boxes are found first (nothing is hidden or cut yet): connected components of the -trim meshes sized like an AC box with a fan disc in the -dark sibling; exactly 8 expected
   const r221Boxes = [];
@@ -16255,6 +16265,7 @@ transformed = fanp + rk312rot(position - fanp, normalize(fana), uT312 * fsp);`);
       for (const cx of [-.4, .41]) for (const cy of [-.52, .2]) { const Lm = new T.Matrix4().compose(V3(cx, cy, 0), new T.Quaternion(), V3(.85, .85, 1));
         wallPlace((i + vi++) % 3, new T.Matrix4().multiplyMatrices(M2, Lm)); diag.stack++; } }
     stk.forEach(hide); }
+  if (MR1) { try { mr1WacFinish(mr1Ctx()); } catch (e) { console.error('[mr1 wac] failed', e); MR1S.errors.push('wac finish ' + (e && e.message)); } }   /* RUN374M: hoses, pipe runs, hoods, cages, brackets, stains (desktop tier) */
   // ---- merge per material, add to world (the static batcher leaves single-source groups alone)
   for (const { m, cast, lod, list } of acc.values()) {
     const g = mergeGeometries(list, false); if (!g) { diag.missing.push('merge:' + m.name); continue; }
@@ -19763,7 +19774,7 @@ async function run341cBody(added) {
 
   // ---------------------------------------------------------------- GLSL (shared pod state, resolved per instance in the vertex shader)
   const H341 = 'float h341(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }';
-  const VAR = 'varying vec4 vS341; varying vec3 vC341; varying vec4 vX341; varying vec3 vMask341; varying vec2 vUv341;';
+  const VAR = 'varying vec4 vS341; varying vec3 vC341; varying vec4 vX341; varying vec3 vMask341; varying vec2 vUv341;' + (MR1 ? ' varying vec2 vW341; varying vec3 vL341;' : '');   /* RUN374M: pod state / wear and the place on the shell */
   const VDECL = `
     attribute vec4 aPod341; attribute vec3 aMask341; uniform float uT341; ${VAR} ${H341}
     void podState341() {
@@ -19792,7 +19803,11 @@ async function run341cBody(added) {
       float sil = silK * smoothstep(0.0, .05, pp) * (1.0 - smoothstep(.55, .60, pp));
       vS341 = vec4(mix(.03, 1.0, on), tvI * tvK, sil, bd);
       vC341 = c;
-      vX341 = vec4(a7, aPod341.z, a6, a3);
+      vX341 = vec4(a7, aPod341.z, a6, a3);${MR1 ? `
+      vW341 = vec2(aPod341.y, aPod341.w); vL341 = position;                                   // RUN374M: 1 out of service (dark), 2 hatch open (lamp on), 3 a lamp that flickers
+      if (aPod341.y > .5 && aPod341.y < 1.5) vS341 = vec4(0.0);
+      else if (aPod341.y > 1.5 && aPod341.y < 2.5) vS341 = vec4(1.0, 0.0, 0.0, 0.0);
+      else if (aPod341.y > 2.5) { float fl = step(.5, h341(floor(t * 13.0) + k)) * step(.35, h341(floor(t * .9) + k * 1.3)); vS341 = vec4(.03 + .6 * fl, 0.0, 0.0, 0.0); }` : ''}
     }`;
   // patch(mat, key, {vdecl, vtx, fpre, frag: [[chunk, code], ...]}): one compile hook, chained after any existing one
   const patch = (mat, key, o) => {
@@ -19861,8 +19876,9 @@ async function run341cBody(added) {
   }
   res.pods = podM.length; res.bays = walkM.length;
 
+  const mr1P = MR1 ? mr1PodPlan(FACES, ROWS) : null;   /* RUN374M: which pods differ in state, and each pod's wear */
   const aPod = new T.InstancedBufferAttribute(new Float32Array(podM.length * 4), 4);
-  for (let i = 0; i < podM.length; i++) aPod.setXYZW(i, seeds[i], 0, tints[i], 0);
+  for (let i = 0; i < podM.length; i++) aPod.setXYZW(i, seeds[i], mr1P ? mr1P.state[i] : 0, tints[i], mr1P ? mr1P.wear[i] : 0);
   gPod.setAttribute('aPod341', aPod); gGlass.setAttribute('aPod341', aPod);
   const mkI = (geo, mat, mats, name, cast) => {
     const im = new T.InstancedMesh(geo, mat, mats.length); im.name = name;
@@ -19874,8 +19890,8 @@ async function run341cBody(added) {
   // ---------------------------------------------------------------- materials
   const shellMat = patch(new T.MeshStandardMaterial({ color: 0xffffff, roughness: .36, metalness: .22, envMap: ENV_NIGHT, envMapIntensity: .55 }), 'c341shell', {
     vdecl: VDECL, vtx: VTX_POD,
-    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }',
-    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;'],
+    fpre: 'vec3 tint341(float i) { return i < .5 ? vec3(.56, .55, .54) : (i < 1.5 ? vec3(.38, .37, .36) : (i < 2.5 ? vec3(.12, .13, .16) : (i < 3.5 ? vec3(.48, .29, .34) : (i < 4.5 ? vec3(.27, .34, .44) : vec3(.54, .46, .34))))); }' + (MR1 ? ' float sn341(float x, float s) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h341(i + s), h341(i + 1.0 + s), f); }' : ''),
+    frag: [['#include <color_fragment>', 'diffuseColor.rgb *= tint341(vX341.y) * vMask341.r;' + (MR1 ? ' { float st341 = sn341(vL341.x * 7.0, vX341.x * 37.0) * .6 + sn341(vL341.x * 19.0, vX341.z * 91.0) * .4; st341 = smoothstep(.35, .8, st341) * smoothstep(-.6, .45, vL341.y) * step(.5, vL341.z); float gb341 = smoothstep(-.2, -.57, vL341.y); diffuseColor.rgb *= mix(vec3(1.0), vec3(.42, .34, .26), clamp(vW341.y * (st341 * .9 + gb341 * .55 + .12), 0.0, .8)); }' : '')]   /* RUN374M: rain streaks and grime, a different amount on every pod */,
       ['#include <emissivemap_fragment>', `
         vec3 gl341 = mix(vec3(1.0), vC341, .55) * (vS341.y > .0 ? .8 : 1.8);
         totalEmissiveRadiance += gl341 * (vS341.x * .80 + .03) * vMask341.g;
@@ -19916,6 +19932,7 @@ async function run341cBody(added) {
           col *= mix(1.0, .06, cov * sil);
         }
         totalEmissiveRadiance = col * vig * lm * .95;
+        ${MR1 ? 'if (vW341.x > 1.5 && vW341.x < 2.5) totalEmissiveRadiance *= .08;' : ''}
         ${DBGC}
       }`]] });
   const walkMat = patch(new T.MeshStandardMaterial({ color: 0x2a2e36, roughness: .42, metalness: .85, envMap: ENV_NIGHT, envMapIntensity: .9 }), 'c341walk', {
@@ -19925,7 +19942,7 @@ async function run341cBody(added) {
   const tubeMat = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
 
   const meshes = {
-    pods: mkI(gPod, shellMat, podM, 'capsule341-pods', true), glass: mkI(gGlass, glassMat, podM, 'capsule341-glass', false), walk: mkI(gWalk, walkMat, walkM, 'capsule341-walk', true),
+    pods: mkI(gPod, shellMat, podM, 'capsule341-pods', true), glass: mkI(gGlass, glassMat, mr1P ? podM.map((m, i) => mr1P.state[i] === 2 ? mr1PodHatch(m, mr1P.hinge[i]) : m) : podM, 'capsule341-glass', false), walk: mkI(gWalk, walkMat, walkM, 'capsule341-walk', true),
     slab: mkI(new T.BoxGeometry(1, 1, 1), slabMat, boxM, 'capsule341-slab', true),
     tubes: mkI(new T.CylinderGeometry(1, 1, 1, 8, 1, false), tubeMat, tubeM, 'capsule341-neon', false)
   };
@@ -19965,6 +19982,8 @@ async function run341cBody(added) {
     res.sign = { w: sw, h: sh };
   } catch (e) { console.error('[capsule341] sign failed', e); res.errors.push('sign:' + e); }
 
+  if (MR1) { MR1S.pods.states = [1, 2, 3].map(q => mr1P.state.filter(v => v === q).length);   /* RUN374M: lit cabins behind the open hatches and the things people leave about (desktop tier) */
+    if (!PHONE352) { try { Object.assign(MR1S.pods, mr1PodExtras({ plan: mr1P, podM, FACES, faceInfo, SC, PX, PY, TH, ROWS, scene, added, hooks })); } catch (e) { console.error('[mr1 pods] failed', e); MR1S.errors.push('pods ' + (e && e.message)); } } }
   // the scene hook goes in last, once every mesh exists: a failed GLB load never leaves an empty hook
   const prevScene = scene.onBeforeRender;
   scene.onBeforeRender = function (rr, sc, cam) { const t = clock(); U.value = t; if (prevScene) prevScene.apply(this, arguments); if (cam && cam !== camera) return; for (let i = 0; i < hooks.length; i++) hooks[i](t); };
@@ -19974,6 +19993,281 @@ async function run341cBody(added) {
 }
 try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.error('[capsule341] failed', e); window.__CAPSULE341__ = { error: String(e) }; }
 /* RUN341C_CAPSULE_END */
+/* RUN374M_MODELROUND1_BEGIN: model round 1 (1 Dec 2026). Three models stop reading as copies; ?mr1=0 gives the page as it was before the round.
+   (1) KURO shop figures: the 13 figures built from one figure function (one head, one pair of hands) become 13 different people. Desktop: one people324 cluster (eight bodies,
+       13 palettes, sizes and poses: talking, working, phone, hand on chin, leaning back, at the rail), posed on the visual clock like the terrace people; the five old figure meshes are hidden.
+       Phone tier: the old meshes stay and get a colour and a size per figure (skin, hair, top, legs) written into their vertices: no added draw, no added triangle.
+   (2) Wall condensers: every unit gets its own age, size (the old slot or smaller), place inside the slot and tilt; five kinds (graphite, aged paint in seven colours, bare steel, matt black, taken down);
+       dead status lights and stopped fans on old units; desktop adds drain hoses, pipe runs, rain hoods, cages, clutter, empty brackets and wall stains (hoses and pipes only in the detailed set above zoom 3.2).
+       Everything is merged into the kit's existing draws; desktop adds two materials (aged paint, stains). Phone tier: kinds, sizes, tilt and colour only, with the kit's own materials.
+   (3) Capsule pods: the grid stays. Every pod gets its own wear (streaks and grime in the shell shader); about a fifth differ in state: hatch open on a lit cabin, out of service (dark, taped), a flickering lamp.
+       Desktop adds one small draw of cabin interiors and one of props (washing lines, towels on rails, shoes, cases, ladders, tape). Phone tier: wear and lamp states only.
+   The functions below are called from the three model blocks; shared state lives in window.__MR1__ (made beside the switch, early in the page). */
+function mr1Hash(a, b, c, k) { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + k * 5.3117) * 43758.5453; return s - Math.floor(s); }
+function mr1Col(g, r, gg, b) { const T = THREE, n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = r; a[i * 3 + 1] = gg; a[i * 3 + 2] = b; } g.setAttribute('color', new T.BufferAttribute(a, 3)); if (g.attributes.uv) g.deleteAttribute('uv'); return g; }
+function mr1Box(X, cx, cy, cz, sx, sy, sz, rgb, rot) { const T = THREE, g = new T.BoxGeometry(sx, sy, sz); if (rot) g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rot[0], rot[1], rot[2]))); g.translate(cx, cy, cz); mr1Col(g, rgb[0], rgb[1], rgb[2]); if (X) g.applyMatrix4(X); return g; }
+function mr1Tube(X, pts, rad, rgb, sides) { const T = THREE, cv = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], p[2])), false, 'catmullrom', .15), g = new T.TubeGeometry(cv, Math.max(3, (pts.length - 1) * 4), rad, sides || 5, false); mr1Col(g, rgb[0], rgb[1], rgb[2]); if (X) g.applyMatrix4(X); return g; }
+
+/* ---------------------------------------------------------------- (2) wall condensers: one unit */
+function mr1WacUnit(c, nm, M) {
+  const T = c.T, W = MR1S.wac, e = M.elements, px = e[12], py = e[13], pz = e[14], h = k => mr1Hash(px, py, pz, k), phone = MR1S.tier === 'phone';
+  let near = null, nd = 9; for (const u of W.units) { const d = Math.hypot(u.p[0] - px, u.p[1] - py, u.p[2] - pz); if (d < 1.3 && d < nd) { nd = d; near = u; } }
+  const r = h(2); let kind = r < (near ? .20 : .08) ? 'gone' : r < .50 ? 'aged' : r < .56 ? 'steel' : r < .64 ? 'dark' : 'std';
+  if (near && near.kind === kind) kind = kind === 'aged' ? 'std' : 'aged';                     // close neighbours never share a kind
+  const age = kind === 'aged' ? .45 + .55 * h(9) : kind === 'std' ? .55 * h(9) * h(9) : .2 + .5 * h(9);
+  const s = 1 - .26 * Math.pow(h(3), 1.4), dx = (h(4) - .5) * (1 - s) * .8, dy = (h(5) - .5) * (1 - s) * .5;      // the old slot or smaller, moved only inside the room that frees
+  const rz = h(6) < (kind === 'aged' ? .5 : .2) ? (h(7) - .5) * .13 : (h(7) - .5) * .02, rx = kind === 'aged' ? .015 + .05 * h(8) : 0;
+  const M2 = new T.Matrix4().multiplyMatrices(M, new T.Matrix4().compose(new T.Vector3(dx, dy, 0), new T.Quaternion().setFromEuler(new T.Euler(rx, 0, rz)), new T.Vector3(s, s, s)));
+  const led = kind === 'aged' ? h(10) < .25 : h(10) < .78, fanK = kind === 'aged' ? (h(11) < .4 ? 0 : .4) : 1;
+  const paint = W.PAINT[Math.floor(h(12) * W.PAINT.length) % W.PAINT.length], ph = h(13) * 6.283, tone = [1, .8, .6, .42][Math.floor(h(14) * 4) % 4], cast = h(15) < .3;      // each unit's bare metal has its own tone
+  const u = { p: [px, py, pz], n: [e[8], e[9], e[10]], kind, nm, age, s, led, M2, paint };
+  W.units.push(u); W.kinds[kind] = (W.kinds[kind] || 0) + 1;
+  if (kind === 'gone') return;
+  const KM = c.KM;
+  if (!phone && !W.agedMat) W.agedMat = new T.MeshStandardMaterial({ name: 'rk374-aged', color: 0xffffff, vertexColors: true, roughness: .8, metalness: .04, envMap: c.env, envMapIntensity: .3 });
+  const aged = phone ? KM['rk312-cream'] : W.agedMat, cb = KM['rk312-cream'].color, pk = phone ? [paint[0] / cb.r, paint[1] / cb.g, paint[2] / cb.b] : paint;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const fx = { fanK,
+    mat: m => { const n = m.name; if (/^rk312-led/.test(n)) return led ? m : null;
+      if (kind === 'aged' && /^rk312-(comp|crim|amber|cream|dark|steel)$/.test(n)) return aged;                // an old unit is paint and rust all over: shell, front panel, grille, brackets
+      if (kind === 'steel' && n === 'rk312-comp') return KM['rk312-steel'];
+      if (kind === 'dark' && n === 'rk312-comp') return KM['rk312-dark'];
+      return m; },
+    tint: (g, pm, src) => { const col = g.attributes.color, pos = g.attributes.position, nor = g.attributes.normal; if (!col) return;
+      const painted = pm === aged && kind === 'aged', shell = src.name === 'rk312-comp';
+      for (let i = 0; i < col.count; i++) { const x = pos.getX(i), y = pos.getY(i), low = 1 - sm(-.3, .12, y), band = .5 + .5 * Math.sin(x * 11 + ph);
+        let cr = col.getX(i), cg = col.getY(i), cbv = col.getZ(i);
+        if (painted) { const sn = src.name, steel = sn === 'rk312-steel', sh = sn === 'rk312-dark' ? .4 : steel ? .7 : 1, dirt = age * (.22 + .35 * low), rust = steel ? Math.min(.92, .35 + .6 * age * (.4 + .6 * band)) : age * low * (.3 + .7 * band) * .8;
+          cr *= sh; cg *= sh; cbv *= sh;
+          cr *= pk[0] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .55 : .36); cg *= pk[1] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .28 : .17); cbv *= pk[2] * (1 - .5 * dirt) * (1 - rust) + rust * (phone ? .14 : .07); }
+        else { let k = 1 - age * (.15 + .4 * low * band), ru = age * low * (kind === 'steel' ? .7 : .3); if (src.name === 'rk312-steel') { k *= tone; if (cast) ru = Math.max(ru, .45); } if (kind === 'steel' && shell) k *= .6;
+          cr *= k; cg *= k * (1 - .35 * ru); cbv *= k * (1 - .6 * ru);
+          if (shell && kind === 'std' && nor.getY(i) > .7) { const d = 1 + age * 2.2; cr *= d; cg *= d; cbv *= d; } }      // dust on the top of a graphite shell
+        col.setXYZ(i, cr, cg, cbv); } } };
+  c.place('rk327_' + nm, M2, null, false, 'hi', fx); c.place('rk327_Lo' + nm, M2, null, false, 'lo', fx);
+}
+
+/* ---------------------------------------------------------------- (2) wall condensers: what the years added (desktop tier), built once every unit is known */
+function mr1WacFinish(c) {
+  const T = c.T, W = MR1S.wac, units = W.units; W.count = units.length;
+  if (MR1S.tier === 'phone' || !units.length) return;
+  const KM = c.KM, aged = W.agedMat || (W.agedMat = new T.MeshStandardMaterial({ name: 'rk374-aged', color: 0xffffff, vertexColors: true, roughness: .8, metalness: .04, envMap: c.env, envMapIntensity: .3 }));
+  let tris = 0; const put = (m, g, lod) => { c.put(m, g, lod); tris += g.index.count / 3; };
+  // the wall behind each unit, for the stains: regular world meshes whose box is near the ray
+  const cand = []; for (const m of c.meshes) { if (m.isInstancedMesh || !c.vis(m) || !m.geometry || !m.geometry.attributes.position) continue; const mt = m.material; if (mt && (mt.transparent || mt.blending !== T.NormalBlending)) continue;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); cand.push({ m, b: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld) }); }
+  const rc = new T.Raycaster(), seg = new T.Box3(), o3 = new T.Vector3(), d3 = new T.Vector3(), e3 = new T.Vector3();
+  const wallAt = (o, n, far) => { d3.copy(n).negate(); e3.copy(o).addScaledVector(d3, far); seg.makeEmpty().expandByPoint(o).expandByPoint(e3).expandByScalar(.02);
+    const list = []; for (const q of cand) if (q.b.intersectsBox(seg)) list.push(q.m); if (!list.length) return null;
+    rc.set(o, d3); rc.far = far; const hit = rc.intersectObjects(list, false); return hit.length ? hit[0].distance : null; };
+  const sP = [], sC = [], sI = []; let rays = 0;
+  const stainQuad = (P4, C4) => { const o = sP.length / 3; for (let k = 0; k < 4; k++) { sP.push(P4[k].x, P4[k].y, P4[k].z); sC.push(C4[k][0], C4[k][1], C4[k][2]); } sI.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  const WH = [1, 1, 1];
+  for (let ui = 0; ui < units.length; ui++) { const u = units[ui], hk = k => mr1Hash(u.p[0], u.p[1], u.p[2], k + 40);
+    const X = new T.Matrix4().multiplyMatrices(c.winv, u.M2), me = u.M2.elements, sx = Math.hypot(me[0], me[1], me[2]), sy = Math.hypot(me[4], me[5], me[6]);
+    const n = new T.Vector3(me[8], me[9], me[10]).normalize(), up = new T.Vector3(me[4], me[5], me[6]).normalize(), rt = new T.Vector3(me[0], me[1], me[2]).normalize(), org = new T.Vector3(me[12], me[13], me[14]);
+    let gap = 9; for (const v of units) { if (v === u || v.kind === 'gone') continue; const dv = e3.set(v.p[0] - u.p[0], v.p[1] - u.p[1], v.p[2] - u.p[2]); if (Math.abs(dv.dot(rt)) < .75 && Math.abs(dv.dot(n)) < .4 && dv.y < -.2 && -dv.y < gap) gap = -dv.y; }
+    const rusty = [.36, .19, .09], galv = [.62, .58, .52];
+    if (u.kind === 'gone') {                                                             // a unit that was taken down: two brackets, capped pipes, its outline on the wall
+      for (const bx of [-.3, .3]) { put(aged, mr1Box(X, bx, -.3, .15, .03, .03, .30, rusty), 'hi'); put(aged, mr1Box(X, bx, -.17, .016, .03, .29, .03, rusty), 'hi'); put(aged, mr1Box(X, bx, -.2, .1, .02, .02, .25, rusty, [.75, 0, 0]), 'hi'); }
+      put(KM['rk312-copper'], mr1Tube(X, [[.47, -.2, .01], [.47, -.14, .05], [.47, -.06, .07]], .009, [.7, .7, .7]), 'hi'); put(KM['rk312-copper'], mr1Tube(X, [[.51, -.2, .01], [.51, -.15, .04], [.51, -.1, .05]], .009, [.6, .6, .6]), 'hi');
+    } else {
+      const hoseL = Math.min(.35 + 1.3 * hk(1), gap - .5);
+      if (hk(0) < .5 && hoseL > .2) { const xh = hk(2) < .5 ? -.28 : .22, w = (hk(3) - .5) * .08, L = hoseL / sy;                 // condensate hose down the wall
+        put(KM['rk312-dark'], mr1Tube(X, [[xh, -.28, .07], [xh, -.36, .075], [xh + w * .5, -.3 - L * .55, .05], [xh + w, -.3 - L, .045]], .013 / sx, [.9, .9, .9]), 'hi'); }
+      if (hk(4) < .4) { const side = hk(5) < .5 ? 1 : -1, x0 = side * .44, x1 = side * .5, top = .12 + .3 * hk(6);                 // pipe run to the wall: copper and its white lagging, with a wall plate
+        put(KM['rk312-copper'], mr1Tube(X, [[x0, -.16, .1], [x1, -.15, .05], [x1, top * .5, .03], [x1, top, .028]], .008 / sx, [.75, .75, .75]), 'hi');
+        put(aged, mr1Tube(X, [[x0, -.11, .1], [x1 + side * .035, -.1, .05], [x1 + side * .035, top * .5, .035], [x1 + side * .035, top, .03]], .014 / sx, [.5, .5, .47]), 'hi');
+        put(KM['rk312-steel'], mr1Box(X, x1 + side * .018, top + .03, .014, .1, .07, .028, galv), 'hi'); }
+      const hood = hk(7) < .17 && u.kind !== 'std';
+      if (hood) { for (const lod of ['hi', 'lo']) put(aged, mr1Box(X, 0, .37, .2, .99, .016, .42, u.kind === 'aged' ? rusty : [.22, .23, .25], [.24, 0, 0]), lod);       // sheet-metal rain hood
+        for (const bx of [-.47, .47]) put(KM['rk312-steel'], mr1Box(X, bx, .32, .09, .012, .1, .18, galv), 'hi'); }
+      if (u.p[1] < 6.2 && hk(8) < .55) { const cg = [.5, .46, .4];                                                                  // low units: a welded cage
+        for (let i = 0; i < 8; i++) put(KM['rk312-steel'], mr1Box(X, -.455 + i * .13, -.02, .365, .012, .72, .012, cg), 'hi');
+        for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, 0, by, .365, .95, .016, .016, cg), 'hi');
+        for (const bx of [-.465, .465]) for (const by of [-.37, .33]) put(KM['rk312-steel'], mr1Box(X, bx, by, .18, .014, .014, .37, cg), 'hi'); }
+      else if (!hood && hk(9) < .16) { put(aged, mr1Box(X, -.05, .315, .16, .5, .022, .2, [.3, .2, .11], [0, .12, 0]), 'hi'); put(aged, mr1Box(X, .08, .355, .16, .2, .06, .1, [.4, .15, .08], [0, -.3, 0]), 'hi'); }      // a plank and a brick to stop the rattle
+    }
+    // stains: where water and rust ran down the wall under the unit (or the outline a removed unit left)
+    if (u.kind === 'gone' || hk(10) < .62) { const far = .6, d0 = (rays++, wallAt(o3.copy(org).addScaledVector(up, -.34 * sy).addScaledVector(n, .35), n, far));
+      if (d0 !== null && Math.abs(d0 - .35) < .13) { const off = .35 - d0 + .007, k = u.kind === 'gone' ? .5 : .28 + .5 * u.age;
+        const sc = u.kind === 'aged' || u.kind === 'steel' || u.kind === 'gone' ? [1 - .5 * k, 1 - .68 * k, 1 - .8 * k] : [1 - .5 * k, 1 - .52 * k, 1 - .55 * k];
+        const at = (x, y) => new T.Vector3().copy(org).addScaledVector(rt, x * sx).addScaledVector(up, y * sy).addScaledVector(n, off);
+        if (u.kind === 'gone') { const a = .44, b = .31, f = .09; stainQuad([at(-a - f, b + f), at(a + f, b + f), at(a, b), at(-a, b)], [WH, WH, sc, sc]); stainQuad([at(-a, -b), at(a, -b), at(a + f, -b - f), at(-a - f, -b - f)], [sc, sc, WH, WH]);
+          stainQuad([at(-a - f, -b - f), at(-a - f, b + f), at(-a, b), at(-a, -b)], [WH, WH, sc, sc]); stainQuad([at(a, -b), at(a, b), at(a + f, b + f), at(a + f, -b - f)], [sc, sc, WH, WH]); }
+        const wantL = Math.min(.45 + 1.5 * hk(11), gap - .35), xs = (hk(12) - .5) * .5, hw = .07 + .16 * hk(13); let L = 0;
+        if (wantL > .25) { for (let j = 1; j <= 3; j++) { const yy = -.34 * sy - wantL * j / 3; rays++; const dj = wallAt(o3.copy(org).addScaledVector(rt, xs * sx).addScaledVector(up, yy).addScaledVector(n, .35), n, far); if (dj === null || Math.abs(dj - d0) > .04) break; L = wantL * j / 3; } }
+        if (L > .2) { const y0 = -.3, y1 = -.3 - L * .45 / sy, y2 = -.3 - L / sy, mid = [1 - (1 - sc[0]) * .55, 1 - (1 - sc[1]) * .55, 1 - (1 - sc[2]) * .55], lean = (hk(14) - .5) * .06;
+          stainQuad([at(xs - hw, y0), at(xs, y0), at(xs + lean * .5, y1), at(xs - hw * .8 + lean * .5, y1)], [WH, sc, mid, WH]); stainQuad([at(xs, y0), at(xs + hw, y0), at(xs + hw * .8 + lean * .5, y1), at(xs + lean * .5, y1)], [sc, WH, WH, mid]);
+          stainQuad([at(xs - hw * .8 + lean * .5, y1), at(xs + lean * .5, y1), at(xs + lean, y2), at(xs - hw * .35 + lean, y2)], [WH, mid, WH, WH]); stainQuad([at(xs + lean * .5, y1), at(xs + hw * .8 + lean * .5, y1), at(xs + hw * .35 + lean, y2), at(xs + lean, y2)], [mid, WH, WH, WH]); } } }
+  }
+  if (sI.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(sP, 3)); g.setAttribute('color', new T.Float32BufferAttribute(sC, 3)); g.setIndex(sI); g.applyMatrix4(c.winv); g.computeBoundingBox(); g.computeBoundingSphere();
+    const m = new T.MeshBasicMaterial({ name: 'rk374-stain', vertexColors: true, transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.DstColorFactor, blendDst: T.ZeroFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false, fog: false, side: T.DoubleSide });
+    const mesh = new T.Mesh(g, m); mesh.name = 'roofkit312-mr1-stains'; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.renderOrder = 2; mesh.layers.set(1); c.world.add(mesh); W.stains = sI.length / 6; tris += sI.length / 3; }
+  W.addTris = Math.round(tris); W.rays = rays;
+}
+
+/* ---------------------------------------------------------------- (3) capsule pods: which pods differ. state 0 as before, 1 out of service (dark), 2 hatch open, 3 flickering lamp; wear 0..1 */
+function mr1PodPlan(FACES, ROWS) {
+  const state = [], wear = [], hinge = []; let i0 = 0;
+  for (const F of FACES) { const n = F.cols * F.tiers * ROWS, idx = (t, rw, cc) => i0 + (t * ROWS + rw) * F.cols + cc;
+    for (let i = 0; i < n; i++) { const hh = mr1Hash(i0 + i, F.cols, 3.3, 1); state[i0 + i] = 0; wear[i0 + i] = +(.08 + .92 * hh * hh).toFixed(3); hinge[i0 + i] = 0; }
+    if (F.id === 'S') { for (const [t, rw, cc, st, hg] of [[0, 0, 1, 2, 0], [1, 2, 0, 2, 1], [2, 1, 1, 2, 0], [1, 0, 1, 1, 0], [2, 3, 0, 3, 0]]) if (t < F.tiers && cc < F.cols) { state[idx(t, rw, cc)] = st; hinge[idx(t, rw, cc)] = hg; } }
+    else for (let t = 0; t < F.tiers; t++) for (let rw = 0; rw < ROWS; rw++) for (let cc = 0; cc < F.cols; cc++) { const i = idx(t, rw, cc), q = mr1Hash(i, 7.7, F.cols, 2); if (q > .26) continue;
+      if ((cc > 0 && state[idx(t, rw, cc - 1)]) || (rw > 0 && state[idx(t, rw - 1, cc)]) || (rw === 0 && t > 0 && state[idx(t - 1, ROWS - 1, cc)])) continue;
+      const q2 = mr1Hash(i, 1.1, F.cols, 3); state[i] = q2 < .5 ? 2 : q2 < .8 ? 1 : 3; hinge[i] = mr1Hash(i, 2.2, F.cols, 4) < .4 ? 1 : 0; }
+    for (let i = 0; i < n; i++) if (state[i0 + i] === 1) wear[i0 + i] = Math.min(1, wear[i0 + i] + .35);
+    i0 += n; }
+  if (MR1S.tier === 'phone') for (let i = 0; i < state.length; i++) if (state[i] === 2) state[i] = 0;      // an open hatch needs the cabin behind it: desktop only
+  return { state, wear, hinge };
+}
+/* the hatch of an open pod: swung up like an awning (hinge 0) or out like a door (hinge 1) */
+function mr1PodHatch(m, hinge) {
+  const T = THREE, a = new T.Matrix4(), b = new T.Matrix4(), r = new T.Matrix4();
+  if (hinge) { a.makeTranslation(-.399, 0, .9); r.makeRotationY(-1.9); b.makeTranslation(.399, 0, -.9); } else { a.makeTranslation(0, .239, .9); r.makeRotationX(-1.22); b.makeTranslation(0, -.239, -.9); }
+  return m.clone().multiply(a).multiply(r).multiply(b);
+}
+/* desktop tier: the lit cabins behind the open hatches (one small instanced draw) and the things people leave about (one merged draw) */
+function mr1PodExtras(c) {
+  const T = THREE, P = c.plan, out = { cabins: 0, tris: 0 };
+  // ---- cabin interiors: a painted card at the back of the hatch hole
+  const open = []; for (let i = 0; i < c.podM.length; i++) if (P.state[i] === 2) open.push(i);
+  if (open.length) { const cv = document.createElement('canvas'); cv.width = 320; cv.height = 192; const g = cv.getContext('2d'), Wd = 320, Hd = 192;
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.clearRect(0, 0, Wd, Hd); rr(2, 2, Wd - 4, Hd - 4, 36); g.save(); g.clip();
+    let gr = g.createLinearGradient(0, 0, 0, Hd); gr.addColorStop(0, '#fff3d6'); gr.addColorStop(.45, '#f0c98f'); gr.addColorStop(1, '#8a5a34'); g.fillStyle = gr; g.fillRect(0, 0, Wd, Hd);          // lamp-lit walls
+    g.fillStyle = 'rgba(70,40,20,.55)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(70, 34); g.lineTo(70, 128); g.lineTo(0, Hd); g.closePath(); g.fill();                                               // side walls running back
+    g.beginPath(); g.moveTo(Wd, 0); g.lineTo(250, 34); g.lineTo(250, 128); g.lineTo(Wd, Hd); g.closePath(); g.fill();
+    g.fillStyle = '#ffe9bd'; g.fillRect(70, 34, 180, 94); g.fillStyle = 'rgba(120,70,30,.35)'; g.fillRect(70, 34, 180, 10);                                                                        // back wall, shelf shadow
+    g.fillStyle = '#6b4a2e'; g.fillRect(84, 60, 46, 7); g.fillStyle = '#c94f3d'; g.fillRect(88, 46, 9, 14); g.fillStyle = '#3f6f8a'; g.fillRect(99, 49, 7, 11); g.fillStyle = '#e8e2d0'; g.fillRect(109, 44, 12, 16);   // shelf with books
+    g.fillStyle = '#fff8e0'; g.beginPath(); g.arc(222, 52, 11, 0, 6.283); g.fill();                                                                                                              // reading lamp
+    g.fillStyle = '#f4efe6'; g.beginPath(); g.moveTo(0, Hd); g.lineTo(70, 128); g.lineTo(250, 128); g.lineTo(Wd, Hd); g.closePath(); g.fill();                                                    // mattress
+    g.fillStyle = '#ffffff'; rr(92, 112, 78, 30, 12); g.fill(); g.fillStyle = 'rgba(0,0,0,.12)'; rr(96, 134, 74, 8, 4); g.fill();                                                                 // pillow
+    g.fillStyle = '#d9d2c6'; g.beginPath(); g.moveTo(40, Hd); g.bezierCurveTo(90, 132, 150, 170, 200, 140); g.bezierCurveTo(240, 128, 280, 150, Wd, 168); g.lineTo(Wd, Hd); g.closePath(); g.fill();   // duvet, pushed back
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 3; for (const [x0, y0, x1, y1] of [[120, 170, 170, 150], [190, 176, 250, 156], [70, 186, 110, 172]]) { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2, y0 - 10, x1, y1); g.stroke(); }
+    g.restore(); g.strokeStyle = 'rgba(30,18,10,.8)'; g.lineWidth = 5; rr(3, 3, Wd - 6, Hd - 6, 35); g.stroke();
+    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const im = new T.InstancedMesh(new T.PlaneGeometry(.8, .48), new T.MeshBasicMaterial({ name: 'c341-cabin', map: tex, alphaTest: .5, toneMapped: false }), open.length); im.name = 'capsule341-mr1-cabins';
+    const tints = [[1.15, .95, .7], [1.1, .8, .78], [.95, .98, 1.1], [1.2, 1.0, .62], [1.05, .86, .95]], col = new T.Color(), lift = new T.Matrix4().makeTranslation(0, 0, .866);
+    open.forEach((pi, k) => { im.setMatrixAt(k, c.podM[pi].clone().multiply(lift)); const tn = tints[(pi * 7 + k) % tints.length]; im.setColorAt(k, col.setRGB(tn[0], tn[1], tn[2])); });
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.userData.excludeBatching = true; im.userData.excludeFit = true; im.frustumCulled = false;
+    c.scene.add(im); c.added.push(im); out.cabins = open.length; out.tris += open.length * 2; }
+  // ---- props: one merged mesh (page space), colours in the vertices
+  const parts = [], add = g => { parts.push(g); }, V = (x, y, z) => new T.Vector3(x, y, z);
+  const cloth = (pts, w, dirU, rgb, stripe) => {                // a strip of cloth along the points (top to bottom), w wide along dirU, a little wavy; double sided
+    const n = pts.length, K = 5, P = [], C = [], I = [], nrm = new T.Vector3(0, 1, 0).cross(dirU).normalize(); for (let j = 0; j < n; j++) for (let k = 0; k < K; k++) { const fold = Math.sin(k * 2.4 + w * 31 + j * .5), p = pts[j].clone().addScaledVector(dirU, (k / (K - 1) - .5) * w).addScaledVector(nrm, .014 * fold * Math.min(1, j * .6)); p.y += .01 * Math.sin(j * 1.7 + k * 2.1 + w * 31); P.push(p.x, p.y, p.z);
+      const s2 = stripe && (k % 2 === 1) ? .5 : 1, sh = (.72 + .28 * (.5 + .5 * fold)) * (1 - .12 * j / (n - 1)); C.push(rgb[0] * s2 * sh, rgb[1] * s2 * sh, rgb[2] * s2 * sh); }
+    for (let j = 0; j < n - 1; j++) for (let k = 0; k < K - 1; k++) { const a = j * K + k; I.push(a, a + K, a + 1, a + 1, a + K, a + K + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); add(g); };
+  const bx = (p, sx, sy, sz, rgb, basisM, rot) => { const g = mr1Box(null, 0, 0, 0, sx, sy, sz, rgb, rot); g.applyMatrix4(basisM.clone().setPosition(p)); add(g); };
+  const CL = [[.70, .66, .58], [.55, .11, .13], [.15, .25, .45], [.62, .45, .12], [.18, .38, .29], [.52, .30, .44], [.62, .62, .66], [.1, .1, .12], [.6, .30, .14], [.34, .42, .48], [.5, .2, .1]];
+  let seed = 341; const rn = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (const F of c.FACES) { const fi = c.faceInfo[F.id], o = fi.o, r = fi.r, n = fi.n, SC = c.SC, PX = c.PX, PY = c.PY, TH = c.TH, Wf = F.cols * PX;
+    const at = (x, y, z) => V(0, 0, 0).copy(o).addScaledVector(r, x).addScaledVector(n, z).add(V(0, y, 0)), B = new T.Matrix4().makeBasis(r, V(0, 1, 0), n);
+    const zRail = .12 + SC + .965 * SC, zRod = zRail, bays = Math.ceil(F.cols / 2);
+    for (let t = 0; t < F.tiers; t++) { const yd = F.y0 + t * TH + .17, yRail = yd + 1.115 * SC + .03;
+      // towels and a mat over the top rail
+      const nT = F.id === 'S' ? [2, 1, 2][t % 3] : 2 + Math.floor(rn() * 3);
+      for (let k = 0; k < nT; k++) { const x = .25 + rn() * (Wf - .5), w = .3 + rn() * .35, a = .28 + rn() * .32, b = .16 + rn() * .2, rgb = CL[Math.floor(rn() * CL.length)];
+        cloth([at(x, yRail - b, zRail - .045), at(x, yRail - b * .4, zRail - .042), at(x, yRail + .005, zRail - .02), at(x, yRail + .012, zRail + .02), at(x, yRail - a * .35, zRail + .045), at(x, yRail - a * .7, zRail + .05), at(x, yRail - a, zRail + .048)], w, r, rgb, rn() < .4); }
+      // a washing line between two hanger rods, above head height
+      for (let b = 0; b < bays; b++) { if (F.id === 'S' ? t === 1 : rn() < .5) continue; const x0 = b * 2 * PX + .05, x1 = Math.min((b + 1) * 2 * PX, Wf) - .05, yl = yd + 1.75 + rn() * .5, sag = .1 + rn() * .08, zl = zRod - .03;
+        const lineY = x => yl - sag * 4 * ((x - x0) / (x1 - x0)) * (1 - (x - x0) / (x1 - x0));
+        add(mr1Tube(null, [0, .25, .5, .75, 1].map(q => { const x = x0 + (x1 - x0) * q, p = at(x, lineY(x), zl); return [p.x, p.y, p.z]; }), .006, [.5, .5, .5], 4));
+        let x = x0 + .22; while (x < x1 - .25) { const kind = rn(), rgb = CL[Math.floor(rn() * CL.length)], yy = lineY(x) - .005;
+          if (kind < .4) { const w = .34 + rn() * .1, L = .42 + rn() * .12;                                                                                 // shirt: body and two sleeves
+            cloth([at(x, yy, zl), at(x, yy - L * .5, zl + .01), at(x, yy - L, zl + .005)], w, r, rgb, false);
+            for (const sg of [-1, 1]) cloth([at(x + sg * (w / 2 + .01), yy - .02, zl), at(x + sg * (w / 2 + .09), yy - .13, zl + .008), at(x + sg * (w / 2 + .13), yy - .26, zl + .004)], .11, r, rgb.map(v => v * .9), false); x += w + .28 + rn() * .1; }
+          else if (kind < .65) { const w = .16, L = .62 + rn() * .15; for (const sg of [-1, 1]) cloth([at(x + sg * .09, yy, zl), at(x + sg * .1, yy - L * .5, zl + .01), at(x + sg * .11, yy - L, zl)], w, r, rgb, false); x += .46 + rn() * .1; }      // trousers
+          else if (kind < .85) { const w = .4 + rn() * .2, L = .5 + rn() * .25; cloth([at(x, yy, zl), at(x, yy - L * .33, zl + .012), at(x, yy - L * .66, zl - .008), at(x, yy - L, zl + .006)], w, r, rgb, rn() < .5); x += w + .12 + rn() * .1; }   // towel
+          else { for (let q = 0; q < 2; q++) cloth([at(x + q * .09, yy, zl), at(x + q * .09, yy - .11, zl + .005), at(x + q * .09 + .02, yy - .2, zl)], .05, r, [.78, .78, .74], false); x += .3; } } }                                                  // a pair of socks
+      // on the deck: shoes outside some cabins, cases, crates, a plant, a ladder up to the higher rows
+      for (let cc = 0; cc < F.cols; cc++) { const xc = (cc + .5) * PX;
+        if (rn() < .6) { const sx0 = xc - .2 + rn() * .3, rg = rn() < .5 ? [.08, .08, .1] : CL[Math.floor(rn() * CL.length)].map(v => v * .8); for (const q of [0, .11]) bx(at(sx0 + q, yd + .03 + .022 * SC, .12 + SC + .13), .075, .05, .22, rg, B, [0, (rn() - .5) * .5, 0]); }
+        const k = rn();
+        if (k < .22) { const rg = CL[Math.floor(rn() * CL.length)].map(v => v * .7), xs = xc + (rn() - .5) * .5; bx(at(xs, yd + .31, zRail - .2), .4, .56, .22, rg, B, [0, (rn() - .5) * .6, 0]); bx(at(xs, yd + .62, zRail - .2), .2, .06, .03, [.1, .1, .1], B); }       // suitcase
+        else if (k < .36) { const xs = xc + (rn() - .5) * .5; bx(at(xs, yd + .17, zRail - .22), .36, .28, .3, [.3, .2, .1], B, [0, rn() * .5, 0]); if (rn() < .5) bx(at(xs + .03, yd + .42, zRail - .22), .3, .22, .26, [.42, .32, .18], B, [0, rn(), 0]); }                    // crates
+        else if (k < .46) { const xs = xc + (rn() - .5) * .5, pz = zRail - .18; bx(at(xs, yd + .13, pz), .2, .22, .2, [.34, .14, .08], B); for (let q = 0; q < 5; q++) bx(at(xs + (rn() - .5) * .16, yd + .32 + rn() * .2, pz + (rn() - .5) * .16), .13, .16, .13, [.1, .3 + rn() * .15, .08], B, [rn(), rn() * 3, rn()]); }   // a pot plant
+      }
+      if (F.id === 'S' ? t !== 1 : rn() < .6) { const xl = .35 + rn() * (Wf - .7), rows = 2 + Math.floor(rn() * 2), yTop = yd + .05 + .22 + rows * PY - .12, z0 = .12 + SC + .62, z1 = .12 + SC + .05, len = Math.hypot(yTop - yd, z0 - z1), ang = Math.atan2(z1 - z0, yTop - yd), al = [.36, .36, .39];
+        for (const sg of [-1, 1]) bx(at(xl + sg * .19, (yd + yTop) / 2, (z0 + z1) / 2), .035, len, .025, al, B, [ang, 0, 0]);
+        for (let q = 1; q < Math.floor(len / .28); q++) { const f = q * .28 / len; bx(at(xl, yd + (yTop - yd) * f, z0 + (z1 - z0) * f), .38, .02, .03, al, B, [ang, 0, 0]); } }
+    }
+    // out of service: hazard tape across the hatch and a notice
+    let i0 = 0; for (const G of c.FACES) { if (G === F) break; i0 += G.cols * G.tiers * c.ROWS; }
+    for (let i = 0; i < F.cols * F.tiers * c.ROWS; i++) { if (P.state[i0 + i] !== 1) continue; const Mp = c.podM[i0 + i], q = (x, y, z) => V(x, y, z).applyMatrix4(Mp), Bp = new T.Matrix4().extractRotation(Mp);
+      for (const sg of [-1, 1]) for (let s = 0; s < 6; s++) { const f0 = s / 6, f1 = (s + 1) / 6, xa = -.5 + f0, xb = -.5 + f1, ya = sg * (-.34 + .68 * f0), yb = sg * (-.34 + .68 * f1), rgb = s % 2 ? [.06, .06, .06] : [.85, .62, .05];
+        const g = new T.BufferGeometry(), hw = .035, nx = -(yb - ya), ny = (xb - xa), nl = Math.hypot(nx, ny), ox = nx / nl * hw, oy = ny / nl * hw, zz = 1.012 + (sg > 0 ? .004 : 0);
+        const P4 = [q(xa - ox, ya - oy, zz), q(xb - ox, yb - oy, zz), q(xb + ox, yb + oy, zz), q(xa + ox, ya + oy, zz)]; g.setAttribute('position', new T.Float32BufferAttribute(P4.flatMap(p => [p.x, p.y, p.z]), 3)); g.setIndex(sg * 1 > 0 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3]); mr1Col(g, rgb[0], rgb[1], rgb[2]); g.computeVertexNormals(); add(g); }
+      bx(q(.5, .2, 1.012), .13 * c.SC, .18 * c.SC, .004, [.8, .78, .7], Bp); }
+  }
+  if (parts.length) { const norm = parts.map(g => { const ng = g.index ? g : g; for (const k of Object.keys(ng.attributes)) if (!['position', 'normal', 'color'].includes(k)) ng.deleteAttribute(k); ng.clearGroups && ng.clearGroups(); return ng; });
+    const g = mergeGeometries(norm, false);
+    if (g) { g.computeBoundingBox(); g.computeBoundingSphere();
+      const m = new T.MeshStandardMaterial({ name: 'c341-props', color: 0xffffff, vertexColors: true, roughness: .86, metalness: 0, side: T.DoubleSide, envMap: (typeof ENV_NIGHT !== 'undefined' ? ENV_NIGHT : null), envMapIntensity: .25 });
+      const mesh = new T.Mesh(g, m); mesh.name = 'capsule341-mr1-props'; mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      c.scene.add(mesh); c.added.push(mesh); out.props = parts.length; out.tris += g.index.count / 3; norm.forEach(x => x.dispose()); c.hooks.push(() => { const lo = (typeof CFG !== 'undefined' && CFG.quality === 'low'); if (mesh.visible === lo) mesh.visible = !lo; }); } }
+  return out;
+}
+
+/* ---------------------------------------------------------------- (1) KURO: 13 different people. x, z, floor y, facing (degrees in the x-z plane, 0 = +x), seat top (0 = standing), old top / scarf mesh, body, pose */
+const MR1_KURO = [
+  [17.33, 20.02, .78, -90, .68, 1, -1, 'v1', 'mr1SitBack'], [17.90, 20.02, .78, -90, .68, 0, -1, 'v7', 'mr1SitPhone'],
+  [18.40, 20.14, .78, 0, .46, 0, -1, 'v2', 'seated'], [19.30, 20.14, .78, 180, .46, 1, 2, 'v5', 'mr1SitChin'],
+  [20.14, 18.76, .78, -90, .46, 1, 2, 'v4', 'mr1SitWork'], [20.14, 17.84, .78, 90, .46, 0, -1, 'v0', 'mr1SitPhone'],
+  [17.62, 19.80, 3.50, 90, 0, 1, -1, 'v3', 'stand2'], [18.50, 19.80, 3.50, 90, 0, 0, -1, 'v6', 'stand2'],
+  [18.20, 19.64, 6.62, 90, .46, 0, -1, 'v7', 'mr1SitWork'], [19.64, 18.60, 6.62, 0, .46, 1, 2, 'v1', 'seated'],
+  [17.02, 20.05, 8.51, 0, .46, 0, 1, 'v4', 'seated'], [17.98, 20.05, 8.51, 180, .46, 1, -1, 'v0', 'mr1SitBack'], [19.60, 18.30, 8.51, 0, .46, 2, -1, 'v2', 'mr1SitChin']];
+const MR1_LOOK = [   // linear rgb: skin, hair, top, legs, accent / scarf
+  [[.78, .52, .38], [.04, .03, .03], [.42, .30, .07], [.07, .08, .12], [.5, .08, .1]], [[.40, .25, .17], [.02, .02, .02], [.08, .25, .26], [.09, .09, .11], [.8, .5, .1]],
+  [[.86, .62, .48], [.45, .2, .06], [.55, .5, .42], [.2, .18, .15], [.5, .06, .2]], [[.66, .44, .30], [.6, .58, .62], [.1, .16, .34], [.06, .06, .08], [.6, .5, .3]],
+  [[.90, .66, .52], [.5, .08, .1], [.12, .12, .14], [.12, .14, .2], [.9, .5, .1]], [[.55, .36, .25], [.05, .2, .4], [.5, .08, .12], [.07, .08, .12], [.8, .8, .9]],
+  [[.30, .19, .13], [.03, .03, .03], [.14, .16, .09], [.07, .09, .07], [.6, .36, .06]], [[.6, .42, .31], [.2, .1, .05], [.17, .16, .14], [.06, .06, .07], [.4, .06, .2]],
+  [[.74, .5, .36], [.07, .03, .06], [.5, .22, .08], [.12, .14, .2], [.1, .1, .14]], [[.5, .32, .22], [.55, .35, .12], [.2, .1, .4], [.06, .06, .08], [.8, .8, .9]],
+  [[.88, .64, .5], [.02, .02, .02], [.45, .05, .2], [.2, .18, .15], [.08, .08, .1]], [[.44, .28, .19], [.6, .1, .1], [.14, .26, .30], [.07, .08, .12], [.07, .08, .10]],
+  [[.7, .47, .33], [.8, .78, .85], [.1, .3, .15], [.09, .09, .11], [.05, .05, .07]]];
+async function runMr1Kuro() {
+  const T = THREE, K = MR1S.kuro, old = MR1S.kuroOld, P = window.__P324__, api = window.__PEOPLE324__ && window.__PEOPLE324__.api;
+  if (!old.length) { K.mode = 'no figure meshes'; return; }
+  if (MR1S.tier !== 'phone' && P && api && Object.keys(P.Lib).length === 8) {
+    const A = P.A, sit = A.seated;
+    A.mr1SitPhone = (J, t, f) => { sit(J, t, f); J.glassR = 0; J.shR[0] = .95; J.elR = 1.75 + .04 * Math.sin(t * 4.2 + f.ph); J.twR = .7; J.shR[1] = .2; J.phone = 1; J.head[0] = .3; J.head[1] *= .3; J.tor[1] *= .3; J.glow = .7 + .3 * Math.sin(t * 6 + f.ph * 3) * Math.sin(t * 1.3 + f.ph); J.shL[0] = .5; J.elL = 1.4; J.shL[1] = .2; J.twL = 0; };
+    A.mr1SitWork = (J, t, f) => { sit(J, t, f); J.glassR = 0; J.tor[0] = .2; J.tor[1] = 0; J.head[0] = .22; J.head[1] = .1 * Math.sin(t * .3 + f.ph); J.shL[0] = .62; J.elL = 1.25 + .04 * Math.sin(t * 6.1 + f.ph); J.shL[1] = .1; J.twL = 0; J.shR[0] = .62; J.elR = 1.25 + .04 * Math.sin(t * 7.3 + f.ph * 2); J.shR[1] = .1; J.twR = 0; };
+    A.mr1SitChin = (J, t, f) => { sit(J, t, f); J.tor[0] = .2; J.shL[0] = .95; J.elL = 2.35; J.shL[1] = .12; J.twL = .2; J.head[2] = .1; J.head[0] = .06; };
+    A.mr1SitBack = (J, t, f) => { sit(J, t, f); J.tor[0] = -.1 + .02 * Math.sin(t * .5 + f.ph); J.shL[0] = .25; J.elL = 1.35; J.shL[1] = .1; J.twL = 0; };
+    const figs = MR1_KURO.map(([x, z, y0, deg, seat, , , v, anim], i) => { const th = deg * Math.PI / 180, fx = Math.cos(th), fz = Math.sin(th), L = MR1_LOOK[i], back = seat ? -.05 : 0;
+      const f = { v, pos: [x + fx * back, y0, z + fz * back], yaw: Math.PI / 2 - th, anim, ph: (i * .37 + .11) % 1, tm: 1, sc: [.97, 1.03, .93, 1.0, .95, 1.02, 1.0, .96, 1.04, .98, .94, 1.01, .97][i], turn: .5, lean: .12, drinks: i % 3 !== 1, restL: i % 2 === 0 };
+      if (seat) { f.seat = seat; f.seatFlex = seat > .6 ? 1.12 : 1.40; }
+      if (anim === 'stand2') { f.mode = i === 6 ? 'drink' : 'phone'; f.pos = [x, y0, i === 6 ? 19.76 : 19.72]; f.yaw += i === 6 ? -.35 : .5; }
+      f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: P.NEON[(i * 5 + 1) % P.NEON.length].map(q => q * .55), visor: P.NEON[(i * 5 + 3) % P.NEON.length].map(q => q * .6), gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
+      return f; });
+    const c = P.cluster('kuro', figs, { rim: 0xffb070, rimK: .22, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    api.root.updateWorldMatrix(true, false); for (const m of [c.mesh, c.meshLo]) { if (!m) continue; m.layers.set(1); api.root.add(m); m.updateMatrixWorld(true); }
+    api.clusters.push(c); c.setLod(camera.zoom >= 4.6 && !(typeof CFG !== 'undefined' && CFG.quality === 'low'));
+    // the shared LOD loop of the people block only acts on a change, so this cluster follows the zoom itself as well
+    let hi = null; const follow = () => { const lowQ = (typeof CFG !== 'undefined' && CFG.quality === 'low'), z = camera.zoom, want = (hi === null ? z >= 4.6 : (z >= 4.6 ? true : z <= 4.2 ? false : hi)) && !lowQ; if (want !== hi) { hi = want; c.setLod(want); } };
+    const prev = scene.onBeforeRender; scene.onBeforeRender = function (rr, sc, cam, ...rest) { if (cam === camera) follow(); if (prev) prev.call(this, rr, sc, cam, ...rest); };
+    for (const o of old) o.visible = false;
+    K.mode = 'cluster'; K.figs = figs.length; K.trisHi = c.mesh.geometry.index.count / 3; K.trisLo = c.meshLo ? c.meshLo.geometry.index.count / 3 : 0; K.hiddenTris = old.reduce((s, o) => s + o.geometry.index.count / 3, 0);
+    return;
+  }
+  // phone tier (or no people kit): the old figures stay; each gets its own colours and size, written into the vertices
+  const O = [18.5, .7, 18.5], BASE = { 'k264-skin': [.42, .26, .18], 'k264-hair': [.012, .010, .012], 'k264-cloth0': [.045, .060, .105], 'k264-cloth1': [.34, .045, .060], 'k264-cloth2': [.30, .22, .15] };
+  const SCL = [.96, 1.03, .94, 1.0, .95, 1.04, 1.0, .96, 1.03, .98, .94, 1.02, .97]; let n = 0;
+  for (const o of old) { const nm = o.material.name, base = BASE[nm]; if (!base) continue; const g = o.geometry = o.geometry.clone(), pos = g.attributes.position, col = new Float32Array(pos.count * 3), ci = nm.startsWith('k264-cloth') ? +nm.slice(-1) : -1;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + O[0], y = pos.getY(i) + O[1], z = pos.getZ(i) + O[2]; let b = -1, bd = 9;
+      for (let k = 0; k < MR1_KURO.length; k++) { const F = MR1_KURO[k]; if (y < F[2] - .1 || y > F[2] + (F[4] ? 1.72 : 2.0)) continue; const d = Math.hypot(x - F[0], z - F[1]); if (d < bd) { bd = d; b = k; } }
+      let r = 1, gg = 1, bb = 1;
+      if (b >= 0 && bd < .75) { const F = MR1_KURO[b], L = MR1_LOOK[b], hRel = y - F[2], s = SCL[b]; let tg = null;
+        if (nm === 'k264-skin') tg = L[0]; else if (nm === 'k264-hair') tg = hRel > (F[4] ? F[4] + .5 : 1.3) ? L[1] : [.03, .03, .035]; else tg = ci === F[5] ? L[2] : ci === F[6] ? L[4] : L[3];
+        r = tg[0] / base[0]; gg = tg[1] / base[1]; bb = tg[2] / base[2];
+        pos.setXYZ(i, F[0] + (x - F[0]) * s - O[0], F[2] + (y - F[2]) * (F[4] ? 1 + (s - 1) * .5 : s) - O[1], F[1] + (z - F[1]) * s - O[2]); }
+      col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb; }
+    g.setAttribute('color', new T.BufferAttribute(col, 3)); pos.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); o.material.vertexColors = true; o.material.needsUpdate = true; n += pos.count; }
+  K.mode = 'tint'; K.verts = n;
+}
+if (MR1) { try { await runMr1Kuro(); } catch (e) { console.error('[mr1 kuro] failed', e); MR1S.errors.push('kuro ' + (e && e.message)); for (const o of MR1S.kuroOld) o.visible = true; } }
+/* RUN374M_MODELROUND1_END */
 /* RUN342R_RING_BEGIN: distant skyline ring (ring only; the Run342S skybridges are a separate candidate). ~100 dark hazy towers 175-330 m out in ONE merged mesh with a
    procedural lit-window shader (window edges and sub-pixel cells are anti-aliased with fwidth, so orbiting does not shimmer), a far silhouette card (canvas, BackSide
    cylinder), and ~35 slow-blinking aircraft beacons (one Points draw) that sit on the tips of 2.4 m masts on the tallest towers only. Towers on the camera side fade out so
