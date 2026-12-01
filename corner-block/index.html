@@ -20076,20 +20076,34 @@ function mr1WacUnit(c, nm, M) {
 function mr1WacFinish(c) {
   const T = c.T, W = MR1S.wac, units = W.units; W.count = units.length;
   if (MR1S.tier === 'phone' || !units.length) return;
-  const KM = c.KM, aged = mr1AgedMat(c), t0 = performance.now();
+  const KM = c.KM, aged = mr1AgedMat(c), t0 = Date.now();
   let tris = 0; const put = (m, g, lod) => { if (m === aged && !g.attributes.aAge) g.setAttribute('aAge', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(.7), 1)); c.put(m, g, lod); tris += g.index.count / 3; };
   // the wall behind and below each unit: regular world meshes whose box is near the ray
   const cand = []; for (const m of c.meshes) { if (m.isInstancedMesh || !c.vis(m) || !m.geometry || !m.geometry.attributes.position) continue; const mt = m.material; if (mt && (mt.transparent || mt.blending !== T.NormalBlending)) continue;
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); cand.push({ m, b: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld) }); }
-  const rc = new T.Raycaster(), seg = new T.Box3(), o3 = new T.Vector3(), d3 = new T.Vector3(), e3 = new T.Vector3(); let rays = 0;
-  const wallAt = (o, n, far) => { if (rays > 1100) return null; rays++; d3.copy(n).negate(); e3.copy(o).addScaledVector(d3, far); seg.makeEmpty().expandByPoint(o).expandByPoint(e3).expandByScalar(.02);
-    const list = []; for (const q of cand) if (q.b.intersectsBox(seg)) list.push(q.m); if (!list.length) return null;
-    rc.set(o, d3); rc.far = far; const hit = rc.intersectObjects(list, false); return hit.length ? hit[0].distance : null; };
+  const o3 = new T.Vector3(), d3 = new T.Vector3(), e3 = new T.Vector3(), bx3 = new T.Box3(), lb = new T.Box3(), inv = new T.Matrix4(), va = new T.Vector3(); let rays = 0, TL = [], triSeen = 0;
+  const gather = (pA, pB) => {                                              // the wall triangles in the column below one unit, in page space
+    TL = []; bx3.makeEmpty().expandByPoint(pA).expandByPoint(pB).expandByScalar(.05);
+    for (const q of cand) { if (!q.b.intersectsBox(bx3)) continue; const m = q.m, g = m.geometry, I = g.index, P = g.attributes.position; if (!I) continue;
+      const A = (!P.isInterleavedBufferAttribute && !P.normalized && P.itemSize === 3) ? P.array : null, ia = I.array, nI = I.count, mw = m.matrixWorld;
+      lb.copy(bx3).applyMatrix4(inv.copy(mw).invert()); const x0 = lb.min.x, y0 = lb.min.y, z0 = lb.min.z, x1 = lb.max.x, y1 = lb.max.y, z1 = lb.max.z; triSeen += nI / 3;
+      for (let k = 0; k < nI; k += 3) { const a = ia[k], b = ia[k + 1], c2 = ia[k + 2]; let ax, ay, az, bx, by, bz, cx, cy, cz;
+        if (A) { ax = A[a * 3]; ay = A[a * 3 + 1]; az = A[a * 3 + 2]; bx = A[b * 3]; by = A[b * 3 + 1]; bz = A[b * 3 + 2]; cx = A[c2 * 3]; cy = A[c2 * 3 + 1]; cz = A[c2 * 3 + 2]; }
+        else { ax = P.getX(a); ay = P.getY(a); az = P.getZ(a); bx = P.getX(b); by = P.getY(b); bz = P.getZ(b); cx = P.getX(c2); cy = P.getY(c2); cz = P.getZ(c2); }
+        if ((ax < x0 && bx < x0 && cx < x0) || (ax > x1 && bx > x1 && cx > x1) || (ay < y0 && by < y0 && cy < y0) || (ay > y1 && by > y1 && cy > y1) || (az < z0 && bz < z0 && cz < z0) || (az > z1 && bz > z1 && cz > z1)) continue;
+        va.set(ax, ay, az).applyMatrix4(mw); TL.push(va.x, va.y, va.z); va.set(bx, by, bz).applyMatrix4(mw); TL.push(va.x, va.y, va.z); va.set(cx, cy, cz).applyMatrix4(mw); TL.push(va.x, va.y, va.z); } } };
+  const wallAt = (o, n, far) => { rays++; const dx = -n.x, dy = -n.y, dz = -n.z; let best = null;         // nearest of those triangles along -n (both faces)
+    for (let k = 0; k < TL.length; k += 9) { const e1x = TL[k + 3] - TL[k], e1y = TL[k + 4] - TL[k + 1], e1z = TL[k + 5] - TL[k + 2], e2x = TL[k + 6] - TL[k], e2y = TL[k + 7] - TL[k + 1], e2z = TL[k + 8] - TL[k + 2];
+      const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-9 && det < 1e-9) continue; const id = 1 / det;
+      const tx = o.x - TL[k], ty = o.y - TL[k + 1], tz = o.z - TL[k + 2], u = (tx * px + ty * py + tz * pz) * id; if (u < 0 || u > 1) continue;
+      const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (dx * qx + dy * qy + dz * qz) * id; if (v < 0 || u + v > 1) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * id; if (t > 0 && t <= far && (best === null || t < best)) best = t; }
+    return best; };
   // streaks: position, normal, colour with alpha; the quad always faces out of the wall
   const sP = [], sN = [], sC = [], sI = []; W.stainList = [];
   const quad = (P4, C4, n) => { const o = sP.length / 3; for (let k = 0; k < 4; k++) { sP.push(P4[k].x, P4[k].y, P4[k].z); sN.push(n.x, n.y, n.z); sC.push(C4[k][0], C4[k][1], C4[k][2], C4[k][3]); }
     const fl = e3.subVectors(P4[1], P4[0]).cross(d3.subVectors(P4[2], P4[0])).dot(n) < 0; if (fl) sI.push(o, o + 2, o + 1, o, o + 3, o + 2); else sI.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  const DARK = [.022, .018, .015], RUSTB = [.75, .32, .08], PALE = [.55, .52, .44];
+  const DARK = [.022, .018, .015], RUSTB = [.52, .21, .07], PALE = [.55, .52, .44];
   for (let ui = 0; ui < units.length; ui++) { const u = units[ui], hk = k => mr1Hash(u.p[0], u.p[1], u.p[2], k + 40);
     const X = new T.Matrix4().multiplyMatrices(c.winv, u.M2), me = u.M2.elements, sx = Math.hypot(me[0], me[1], me[2]), sy = Math.hypot(me[4], me[5], me[6]);
     const n = new T.Vector3(me[8], me[9], me[10]).normalize(), up = new T.Vector3(0, 1, 0), rt = new T.Vector3().crossVectors(up, n).normalize(), org = new T.Vector3(me[12], me[13], me[14]);
@@ -20118,7 +20132,7 @@ function mr1WacFinish(c) {
     }
     // rust and grime that ran down the wall: from each bracket foot and from the drain. A streak follows the wall it finds (over a ledge too) and ends where the wall ends (glass, open air) or another unit begins.
     const old = u.kind === 'aged' || u.kind === 'steel' || u.kind === 'gone', far = .75, yb = -.33 * sy, at = (x, y, off) => new T.Vector3().copy(org).addScaledVector(rt, x).addScaledVector(up, y).addScaledVector(n, off);
-    const d0 = wallAt(o3.copy(at(0, yb - .03, .4)), n, far); if (d0 === null || Math.abs(d0 - .4) > .16) continue;
+    gather(at(-.85, yb - 2.75, -.45), at(.85, .5, .85)); const d0 = wallAt(o3.copy(at(0, yb - .03, .4)), n, far); if (d0 === null || Math.abs(d0 - .4) > .16) continue;
     if (u.kind === 'gone') { const a = .44 * sx, b = .31 * sy, f = .11, off = .4 - d0 + .008, cI = [DARK[0], DARK[1], DARK[2], .6], cO = [DARK[0], DARK[1], DARK[2], 0];      // the outline the unit left
       quad([at(-a - f, b + f, off), at(a + f, b + f, off), at(a, b, off), at(-a, b, off)], [cO, cO, cI, cI], n); quad([at(-a, -b, off), at(a, -b, off), at(a + f, -b - f, off), at(-a - f, -b - f, off)], [cI, cI, cO, cO], n);
       quad([at(-a - f, -b - f, off), at(-a - f, b + f, off), at(-a, b, off), at(-a, -b, off)], [cO, cO, cI, cI], n); quad([at(a, -b, off), at(a, b, off), at(a + f, b + f, off), at(a + f, -b - f, off)], [cI, cI, cO, cO], n); }
@@ -20141,7 +20155,7 @@ function mr1WacFinish(c) {
     const dbg = /[?&]mr1dbg=1(&|$)/.test(location.search), common = { name: 'rk374-stain', transparent: !dbg, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: T.DoubleSide };
     const m = dbg ? new T.MeshBasicMaterial(Object.assign({ color: 0xff00ff }, common)) : new T.MeshStandardMaterial(Object.assign({ color: 0xffffff, vertexColors: true, roughness: .95, metalness: 0 }, common));
     const mesh = new T.Mesh(g, m); mesh.name = 'roofkit312-mr1-stains'; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.renderOrder = 2; mesh.layers.set(1); c.world.add(mesh); W.stains = sI.length / 6; tris += sI.length / 3; }
-  W.addTris = Math.round(tris); W.rays = rays; W.streaks = W.stainList.length; W.ms = Math.round(performance.now() - t0);
+  W.addTris = Math.round(tris); W.rays = rays; W.streaks = W.stainList.length; W.ms = Date.now() - t0; W.triSeen = Math.round(triSeen);
 }
 
 /* ---------------------------------------------------------------- (3) capsule pods: which pods differ.
@@ -20196,7 +20210,7 @@ function mr1PodExtras(c) {
     const im = new T.InstancedMesh(new T.PlaneGeometry(.8, .48), new T.MeshBasicMaterial({ name: 'c341-cabin', map: tex, alphaTest: .5, toneMapped: false }), open.length); im.name = 'capsule341-mr1-cabins';
     const tints = [[1.15, .95, .7], [1.1, .8, .78], [.95, .98, 1.1], [1.2, 1.0, .62], [1.05, .86, .95]], col = new T.Color(), lift = new T.Matrix4().makeTranslation(0, 0, .866);
     open.forEach((pi, k) => { im.setMatrixAt(k, c.podM[pi].clone().multiply(lift)); const tn = tints[(pi * 7 + k) % tints.length]; im.setColorAt(k, col.setRGB(tn[0], tn[1], tn[2])); });
-    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.userData.excludeBatching = true; im.userData.excludeFit = true; im.frustumCulled = false;
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.userData.excludeBatching = true; im.userData.excludeFit = true; im.frustumCulled = false; im.layers.set(1);   // layer 1: the main view only, not the two mirror floors
     c.scene.add(im); c.added.push(im); out.cabins = open.length; out.tris += open.length * 2; }
   // ---- one merged mesh (page space), colours in the vertices
   const parts = [], add = g => { parts.push(g); }, V = (x, y, z) => new T.Vector3(x, y, z);
@@ -20281,7 +20295,7 @@ function mr1PodExtras(c) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp375;\nfloat h375(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat n375(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h375(i), h375(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h375(i + vec3(0.0, 1.0, 0.0)), h375(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h375(i + vec3(0.0, 0.0, 1.0)), h375(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h375(i + vec3(0.0, 1.0, 1.0)), h375(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }')
           .replace('#include <color_fragment>', '#include <color_fragment>\n{ float nA375 = n375(vWp375 * 6.0), nB375 = n375(vWp375 * 29.0); diffuseColor.rgb *= .72 + .4 * nA375; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.42, .37, .31), smoothstep(.58, .85, nA375 * .55 + nB375 * .45) * .65); }'); };
       m.customProgramCacheKey = () => 'c341-props-v2';
-      const mesh = new T.Mesh(g, m); mesh.name = 'capsule341-mr1-props'; mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      const mesh = new T.Mesh(g, m); mesh.name = 'capsule341-mr1-props'; mesh.castShadow = false; mesh.receiveShadow = true; mesh.userData.excludeBatching = true; mesh.userData.excludeFit = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.layers.set(1);
       c.scene.add(mesh); c.added.push(mesh); out.props = parts.length; out.tris += g.index.count / 3; parts.forEach(x => x.dispose()); c.hooks.push(() => { const lo = (typeof CFG !== 'undefined' && CFG.quality === 'low'); if (mesh.visible === lo) mesh.visible = !lo; }); }
     else out.mergeFailed = true; }
   return out;
