@@ -19999,9 +19999,9 @@ async function run341cBody(added) {
 try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.error('[capsule341] failed', e); window.__CAPSULE341__ = { error: String(e) }; }
 /* RUN341C_CAPSULE_END */
 /* RUN375M_MODELROUND2_BEGIN: model round 2 (7 Dec 2026). Three models reach for the "physical miniature" look and stop reading as copies; ?mr2=0 gives the page as it was before the round (model round 1).
-   (1) KURO shop figures: the 13 people of round 1 are painted, not glossy. Desktop: their cluster gets a paint shader (flat matte paint, a dark wash in the recesses, a dry-brushed highlight on what faces up,
-       brush mottling, almost no reflection and no rim glow). The two third-floor figures sat where the slab above hides the upper body from the page's own view angle; they now sit on floor cushions
-       by the corner glass, where rays against the shop's own triangles show a whole seated person (tools/kuro_sight.py). Phone tier: the old figure meshes only turn matte (no draw, no triangle).
+   (1) KURO shop figures: the 13 people of round 1 become painted figurines. Desktop: each gets a simple figurine body built in code on the kit's joints, block colours and matte model paint
+       (fix 1; the first try only changed the shader on the avatar bodies). The two third-floor figures sat where the slab above hides the upper body from the page's own view angle; they now sit on low benches
+       by the corner glass, where rays against the shop's own triangles and the terrace vine show a whole seated person (work/fk_check.py). Phone tier: the old figure meshes only turn matte (no draw, no triangle).
    (2) Vending machines: the single Run144 / Run171 box (5 stand in view) becomes five different machines built from boxes (drinks with a lit topper and a bin, a tall frozen-food machine, a low wide
        hot-food machine under a small canopy, a slim umbrella machine, a battered old one), with their own lit fronts from one small atlas. In the detail pack's row of four, machines 2 to 4 become
        a tall snack machine, a bank of capsule-toy machines and a worn machine with a dying light; they are merged into the pack's own draws. Phone tier: colour and size per single machine only.
@@ -20010,47 +20010,136 @@ try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.erro
        Phone tier: paint colour per escape only.
    Desktop adds two draws (paint, glow) and removes two (the old machine body and front). Shared state: window.__MR2__ (made beside the switch). */
 const MR2_GLSL_NOISE = 'float mr2h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float mr2n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mr2h3(i), mr2h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(mr2h3(i + vec3(0.0, 1.0, 0.0)), mr2h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(mr2h3(i + vec3(0.0, 0.0, 1.0)), mr2h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(mr2h3(i + vec3(0.0, 1.0, 1.0)), mr2h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }';
-/* ---------------------------------------------------------------- (1) KURO: painted figurines */
+/* ---------------------------------------------------------------- (1) KURO: figurines (fix 1 of the round, after the gate: "the same glossy toon avatars")
+   The 13 people no longer wear the avatar bodies of the people kit. Each gets a figurine body made here from a few turned shapes on the kit's own joints (so every pose of round 1 still works):
+   a round head under a hair cap, tube limbs, mitten hands, block shoes, one flat colour per garment and nothing small (no glasses, piping, laces or collars). The paint is matte model paint:
+   a light, a middle and a shadow layer with brushed edges, a dark wash in the joins, brush streaks, and no reflection at all. */
+function mr2Turn(B, part, a, b, rings, seg, shape) {
+  // one turned shape along a -> b. rings: [t (metres from a along the axis), rx, rz, role, ao]; rx = 0 closes the end in one point. shape(i, cos, sin) scales the radius of one vertex.
+  const T = THREE, A = new T.Vector3(a[0], a[1], a[2]), d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+  const u = new T.Vector3().crossVectors(d, new T.Vector3(0, 0, 1)); if (u.lengthSq() < .01) u.set(1, 0, 0); u.normalize(); const v = new T.Vector3().crossVectors(u, d).normalize();
+  const first = [], p = new T.Vector3(), n = new T.Vector3(), R = i => (rings[i][1] + rings[i][2]) * .5;
+  for (let i = 0; i < rings.length; i++) { const [t, rx, rz, role, ao] = rings[i]; first.push(B.pos.length / 3);
+    if (rx <= 0) { p.copy(A).addScaledVector(d, t); n.copy(d).multiplyScalar(i === 0 ? -1 : 1); B.pos.push(p.x, p.y, p.z); B.nor.push(n.x, n.y, n.z); B.meta.push(part, role, ao); continue; }
+    const i0 = Math.max(0, i - 1), i1 = Math.min(rings.length - 1, i + 1), dt = rings[i1][0] - rings[i0][0], sl = Math.abs(dt) > 1e-5 ? -(R(i1) - R(i0)) / dt : 0;
+    for (let k = 0; k < seg; k++) { const th = k / seg * Math.PI * 2, c = Math.cos(th), s = Math.sin(th), q = shape ? shape(i, c, s) : 1;
+      p.copy(A).addScaledVector(d, t).addScaledVector(u, rx * c * q).addScaledVector(v, rz * s * q); n.set(0, 0, 0).addScaledVector(u, c / rx).addScaledVector(v, s / rz).normalize().addScaledVector(d, sl).normalize();
+      B.pos.push(p.x, p.y, p.z); B.nor.push(n.x, n.y, n.z); B.meta.push(part, role, ao); } }
+  const tri = (i, j, k) => {   // wound so that the face looks the way its normals do
+    const P = B.pos, N = B.nor, ax = P[j * 3] - P[i * 3], ay = P[j * 3 + 1] - P[i * 3 + 1], az = P[j * 3 + 2] - P[i * 3 + 2], bx = P[k * 3] - P[i * 3], by = P[k * 3 + 1] - P[i * 3 + 1], bz = P[k * 3 + 2] - P[i * 3 + 2];
+    const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx; if (cx * cx + cy * cy + cz * cz < 1e-14) return;
+    const w = cx * (N[i * 3] + N[j * 3] + N[k * 3]) + cy * (N[i * 3 + 1] + N[j * 3 + 1] + N[k * 3 + 1]) + cz * (N[i * 3 + 2] + N[j * 3 + 2] + N[k * 3 + 2]);
+    if (w >= 0) B.idx.push(i, j, k); else B.idx.push(i, k, j); };
+  for (let i = 0; i + 1 < rings.length; i++) { const a0 = first[i], b0 = first[i + 1], pa = rings[i][1] <= 0, pb = rings[i + 1][1] <= 0; if (pa && pb) continue;
+    for (let k = 0; k < seg; k++) { const k1 = (k + 1) % seg;
+      if (pa) tri(a0, b0 + k, b0 + k1); else if (pb) tri(a0 + k, a0 + k1, b0); else { tri(a0 + k, a0 + k1, b0 + k1); tri(a0 + k, b0 + k1, b0 + k); } } }
+}
+/* one figurine body on the joints of a kit variant. o: k bulk, head size, hair [line, slope, role, bun], sleeve (1 long, 0 short), shorts, hem (the top hangs over the hips), scarf, coat */
+function mr2FigBody(P, src, o, seg) {
+  const B = { pos: [], nor: [], meta: [], idx: [] }, R = P.RN, N = P.PN, pv = src.piv, k = (o.k || 1) * 1.15, hs = (o.head || 1) * 1.07;
+  const top = R.top, skin = R.skin, bot = R.bottom, shoe = R.shoe, acc = R.accent, py = pv.pelvis.y, hy = pv.thighL.y, sy = pv.uarmL.y, ny = pv.head.y;
+  const up = (part, cx, cz, rings, sg, shape) => mr2Turn(B, part, [cx, 0, cz], [cx, 1, cz], rings, sg || seg, shape);
+  // hips
+  up(N.pelvis, 0, 0, [[hy - .115, 0, 0, bot, .4], [hy - .085, .11 * k, .085 * k, bot, .55], [hy - .01, .158 * k, .118 * k, bot, 1], [py + .03, .152 * k, .108 * k, bot, 1], [py + .075, .10 * k, .08 * k, bot, .7], [py + .09, 0, 0, bot, .6]]);
+  // trunk, collar, neck
+  const low = o.coat ? [[py - .44, 0, 0, top, .3], [py - .44, .20 * k, .15 * k, top, .45], [py - .20, .185 * k, .135 * k, top, 1], [py + .10, .15 * k, .108 * k, top, 1]]
+    : o.hem ? [[py - .115, 0, 0, top, .3], [py - .115, .168 * k, .128 * k, top, .45], [py - .02, .162 * k, .122 * k, top, 1], [py + .10, .148 * k, .106 * k, top, 1]]
+      : [[py - .02, 0, 0, top, .4], [py, .135 * k, .098 * k, top, .5], [py + .10, .142 * k, .10 * k, top, 1]];
+  up(N.torso, 0, 0, low.concat([[sy - .13, .172 * k, .118 * k, top, 1], [sy - .01, .180 * k, .108 * k, top, 1], [sy + .055, .115 * k, .085 * k, top, .9], [ny - .005, .058, .055, top, .5],
+    [ny - .005, .05, .048, skin, .45], [ny + .07, .046, .046, skin, .6]]), seg + 2);
+  if (o.scarf) up(N.torso, 0, .008, [[ny - .055, 0, 0, acc, .5], [ny - .05, .095, .088, acc, .6], [ny - .005, .108, .10, acc, 1], [ny + .04, .092, .088, acc, 1], [ny + .06, .05, .05, acc, .6]]);
+  // head and hair cap
+  const cy = ny + .135 * hs, cz = .012, hx = .105 * hs, hyy = .125 * hs, hz = .115 * hs, PH = [-90, -58, -28, 2, 32, 60, 90].map(q => q * Math.PI / 180);
+  up(N.head, 0, cz, PH.map((q, i) => [cy + hyy * Math.sin(q), i === 0 || i === 6 ? 0 : hx * Math.cos(q), hz * Math.cos(q), skin, i < 2 ? .55 : 1]), seg + 2);
+  const H = o.hair || [.15, 1.0, 0, 0], hr = H[2] ? acc : R.hair, hq = H[2] ? 1.14 : 1.10, PQ = PH.slice(1);
+  up(N.head, 0, cz, PQ.map((q, i) => [cy + hyy * hq * Math.sin(q), i === 5 ? 0 : hx * hq * Math.cos(q), hz * hq * Math.cos(q), hr, 1]), seg + 2,
+    (i, c, s) => (Math.sin(PQ[i]) - H[0] - (s > 0 ? (H[4] === undefined ? .65 : H[4]) : H[1]) * Math.cos(PQ[i]) * s > 0 ? 1 : .78));   // the hairline is a slanted cut: high over the face, low at the nape
+  if (H[3]) { const r = .058 * hs; up(N.head, 0, cz - hz * .78, [[cy + hyy * .78 - r, 0, 0, hr, .6], [cy + hyy * .78 - r * .6, r * .8, r * .8, hr, .8], [cy + hyy * .78, r, r, hr, 1], [cy + hyy * .78 + r * .6, r * .8, r * .8, hr, 1], [cy + hyy * .78 + r, 0, 0, hr, 1]], Math.max(5, seg - 3)); }
+  for (const sg of [1, -1]) { const L = sg > 0 ? 'L' : 'R', S = pv['uarm' + L], E = pv['farm' + L], W = pv['wrist' + L], Hp = pv['thigh' + L], Kn = pv['shin' + L];
+    // arm: upper sleeve, forearm, mitten hand
+    const la = S.distanceTo(E), lf = E.distanceTo(W), sl = o.sleeve === 0 ? skin : top;
+    mr2Turn(B, N['uarm' + L], [S.x, S.y, S.z], [E.x, E.y, E.z], [[-.055 * k, 0, 0, top, .5], [-.025 * k, .05 * k, .05 * k, top, .7], [.04, .064 * k, .064 * k, top, 1], [la, .05 * k, .05 * k, top, 1], [la + .03 * k, .034 * k, .034 * k, top, .55], [la + .05 * k, 0, 0, top, .5]], seg);
+    mr2Turn(B, N['farm' + L], [E.x, E.y, E.z], [W.x, W.y, W.z], [[-.045 * k, 0, 0, sl, .5], [-.02 * k, .04 * k, .04 * k, sl, .6], [.03, .052 * k, .052 * k, sl, 1], [lf - .02, .042 * k, .042 * k, sl, 1],
+      [lf - .02, .034 * k, .036 * k, skin, .4], [lf + .03, .036 * k, .05 * k, skin, 1], [lf + .085, .032 * k, .044 * k, skin, 1], [lf + .118, 0, 0, skin, .8]], seg);
+    // leg: thigh, shin, shoe
+    const lt = Hp.distanceTo(Kn), ank = [Kn.x, .085, Kn.z], ls = Kn.y - .085, sh = o.shorts ? skin : bot;
+    mr2Turn(B, N['thigh' + L], [Hp.x, Hp.y, Hp.z], [Kn.x, Kn.y, Kn.z], [[-.07 * k, 0, 0, bot, .5], [-.03 * k, .07 * k, .075 * k, bot, .7], [.05, .088 * k, .092 * k, bot, 1], [lt, .066 * k, .068 * k, bot, 1], [lt + .04 * k, .04 * k, .04 * k, bot, .55], [lt + .065 * k, 0, 0, bot, .5]], seg);
+    mr2Turn(B, N['shin' + L], [Kn.x, Kn.y, Kn.z], ank, [[-.055 * k, 0, 0, sh, .5], [-.025 * k, .045 * k, .05 * k, sh, .6], [.04, .066 * k, .068 * k, sh, 1], [ls * .5, .06 * k, .062 * k, sh, 1], [ls - .02, .046 * k, .048 * k, sh, .9], [ls + .02, .036 * k, .036 * k, sh, .5], [ls + .04, 0, 0, sh, .4]], seg);
+    mr2Turn(B, N['shin' + L], [Kn.x, .05, Kn.z - .08], [Kn.x, .05, Kn.z + 1], [[0, 0, 0, shoe, .5], [.02, .044 * k, .044, shoe, .7], [.09, .056 * k, .05, shoe, 1], [.20, .056 * k, .044, shoe, 1], [.265, .04 * k, .03, shoe, .9], [.29, 0, 0, shoe, .8]], seg);
+  }
+  // what the hand holds (phone, cup, cigarette) comes over from the kit body as it is
+  const sp = src.pos, sn = src.nor, sm = src.meta, map = new Map(); let nb = B.pos.length / 3;
+  for (let i = 0; i + 2 < src.idx.length; i += 3) { const t3 = [src.idx[i], src.idx[i + 1], src.idx[i + 2]]; if (sm[t3[0] * 3] < 11 || sm[t3[1] * 3] < 11 || sm[t3[2] * 3] < 11) continue;
+    for (const q of t3) { if (!map.has(q)) { map.set(q, nb++); B.pos.push(sp[q * 3], sp[q * 3 + 1], sp[q * 3 + 2]); B.nor.push(sn[q * 3], sn[q * 3 + 1], sn[q * 3 + 2]); B.meta.push(sm[q * 3], sm[q * 3 + 1], 1); } B.idx.push(map.get(q)); } }
+  return { pos: new Float32Array(B.pos), nor: new Float32Array(B.nor), meta: new Float32Array(B.meta), idx: new Uint32Array(B.idx), n: B.pos.length / 3, piv: src.piv, S: src.S, H: src.H, pal: src.pal };
+}
+/* the 13 figurines: [bulk, head, hair [line, slope at the back, 1 = a knitted hat in the accent colour, bun, slope at the front], long sleeves, shorts, hem, scarf, coat], then model-paint colours (linear rgb): hair, top, legs, shoes, accent. Skin stays that of round 1. */
+const MR2_FIGS = [
+  [[1.00, 1.06, [.15, 1.0, 0, 0], 1, 0, 1, 0, 0], [.03, .025, .025], [.14, .25, .46], [.20, .19, .20], [.10, .05, .03], [.50, .06, .05]],     // 0 slate blue jumper
+  [[1.08, 1.02, [.20, .5, 1, 0, .2], 1, 0, 0, 0, 0], [.02, .02, .02], [.40, .28, .60], [.08, .08, .09], [.03, .03, .035], [.62, .30, .04]],     // 1 lilac, orange hat
+  [[.94, 1.08, [.12, 2.2, 0, 0], 0, 0, 0, 0, 0], [.34, .12, .04], [.66, .42, .03], [.05, .07, .16], [.42, .08, .06], [.50, .06, .20]],       // 2 ochre tee, auburn bob
+  [[1.04, 1.04, [.34, .9, 0, 0, .5], 1, 0, 1, 1, 0], [.42, .41, .44], [.04, .38, .40], [.26, .25, .27], [.05, .04, .04], [.52, .05, .05]],       // 3 turquoise, grey hair, red scarf
+  [[.96, 1.08, [.15, 1.3, 0, 1], 1, 0, 0, 0, 0], [.12, .05, .03], [.06, .32, .10], [.34, .28, .16], [.50, .48, .44], [.9, .5, .1]],          // 4 green, khaki, bun
+  [[1.02, 1.05, [.12, 1.0, 0, 0], 0, 0, 0, 0, 0], [.03, .06, .16], [.46, .52, .08], [.10, .18, .34], [.42, .06, .05], [.8, .8, .9]],         // 5 lime tee, jeans
+  [[1.06, 1.02, [.18, 1.0, 0, 0], 1, 0, 0, 1, 1], [.03, .03, .03], [.68, .45, .04], [.07, .07, .08], [.12, .06, .03], [.52, .05, .05]],     // 6 yellow raincoat, red scarf (standing)
+  [[.95, 1.07, [.12, 2.2, 0, 0], 1, 0, 1, 0, 0], [.16, .08, .04], [.70, .30, .34], [.40, .32, .18], [.07, .05, .04], [.4, .06, .2]],         // 7 pink, khaki (standing)
+  [[1.00, 1.08, [.20, .5, 1, 0, .2], 1, 0, 0, 0, 0], [.03, .025, .03], [.72, .24, .03], [.10, .18, .34], [.10, .05, .03], [.60, .56, .48]],   // 8 orange, jeans, cream knitted hat (third floor)
+  [[1.02, 1.06, [.16, 1.0, 0, 0], 1, 0, 1, 0, 0], [.55, .36, .10], [.24, .09, .44], [.04, .28, .28], [.36, .08, .06], [.8, .8, .9]],         // 9 purple, teal trousers, fair hair (third floor)
+  [[.98, 1.06, [.15, 1.0, 0, 0], 1, 0, 0, 0, 0], [.02, .02, .02], [.52, .05, .26], [.07, .07, .08], [.05, .04, .04], [.08, .08, .1]],        // 10 magenta
+  [[1.05, 1.03, [.20, .5, 1, 0, .2], 0, 0, 0, 0, 0], [.5, .1, .08], [.20, .40, .60], [.18, .10, .05], [.44, .43, .40], [.55, .06, .05]],        // 11 sky blue tee, red hat
+  [[.94, 1.08, [.12, 2.2, 0, 1], 1, 0, 1, 1, 0], [.62, .60, .64], [.09, .34, .08], [.52, .46, .34], [.12, .06, .03], [.60, .46, .10]]];      // 12 leaf green, grey bob, ochre scarf
+function mr2KuroFigurines(P, figs) {
+  let tris = 0;
+  figs.forEach((f, i) => { const q = MR2_FIGS[i]; if (!q) return; const src = P.Lib[f.v], [k, head, hair, sleeve, shorts, hem, scarf, coat] = q[0], o = { k, head, hair, sleeve, shorts, hem, scarf, coat }, name = 'mr2k' + i;
+    // not listed among the kit's variants (anything that picks a body at random never sees them)
+    Object.defineProperty(P.Lib, name, { value: mr2FigBody(P, src, o, 10), enumerable: false, configurable: true }); Object.defineProperty(P.LibLo, name, { value: mr2FigBody(P, src, o, 6), enumerable: false, configurable: true });
+    f.v = name; tris += P.Lib[name].idx.length / 3;
+    f.pal = { skin: f.pal.skin, hair: q[1], top: q[2], sheen: q[2], bottom: q[3], shoe: q[4], accent: q[5], trim: q[2], visor: q[1], gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.56, .52, .44] }; });
+  MR2S.report.kuro = Object.assign(MR2S.report.kuro || {}, { figurines: figs.length, tris });
+}
 function mr2FigPaint(m) {
   const inner = m.onBeforeCompile;
   m.onBeforeCompile = sh => { inner(sh);
-    sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375;').replace('vec3 transformed = (sk324', 'vRest375 = position; vec3 transformed = (sk324');
-    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375;\n' + MR2_GLSL_NOISE + '\n')
-      .replace('#include <lights_physical_fragment>', `{ // RUN375M: hand-painted miniature: flat matte paint, a dark wash in the recesses, light from straight above painted in (zenithal), a dry-brushed highlight on what faces up, brush mottling
+    sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375;').replace('vec3 transformed = (sk324', 'vRest375 = position + vec3(aFig * 7.31, aFig * 3.17, aFig * 5.03); vec3 transformed = (sk324');
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375; vec3 mr2Cap5 = vec3(9.0);\n' + MR2_GLSL_NOISE + '\n')
+      .replace('#include <lights_physical_fragment>', `{ // RUN375M fix 1: model paint on a figurine. Brush streaks; a light and a shadow layer laid over the base colour with brushed edges (the light is painted on: from above and from the viewer's side); a dark wash where parts join
   vec3 nW5 = inverseTransformDirection(normal, viewMatrix);
-  float wash5 = 1.0 - smoothstep(.40, .92, vAO324);
+  float st5 = mr2n3(vRest375 * vec3(26.0, 9.0, 26.0)), gr5 = mr2n3(vRest375 * 70.0);
   vec3 c5 = vCol324; float l5 = dot(c5, vec3(.30, .59, .11));
-  c5 = mix(vec3(l5), c5, .96);
-  float mot5 = mr2n3(vRest375 * 46.0) * .6 + mr2n3(vRest375 * 140.0) * .4;
-  c5 *= .86 + .28 * mot5;
-  c5 = mix(c5, c5 * vec3(.30, .23, .19), wash5 * .9);
-  c5 *= mix(.50, 1.12, smoothstep(-.7, .75, nW5.y));
-  float up5 = smoothstep(.55, .98, nW5.y);
-  c5 += (c5 * .45 + vec3(.030, .026, .020)) * up5 * (1.0 - wash5) * (.5 + .5 * mot5);
-  diffuseColor.rgb = c5; roughnessFactor = .93; metalnessFactor = 0.0;
-  totalEmissiveRadiance += c5 * vec3(1.0, .80, .58) * MR2_FILL * mix(.55, 1.0, vAO324);
+  float k5 = nW5.y * .80 + (nW5.x + nW5.z) * .30 + (st5 - .5) * .50;
+  float hi5 = smoothstep(.50, .56, k5), lo5 = 1.0 - smoothstep(-.34, -.28, k5);
+  c5 = mix(c5, c5 * 1.30 + vec3(.040, .034, .024) * (.4 + l5), hi5 * .9);
+  c5 = mix(c5, c5 * vec3(.50, .43, .46), lo5 * .9);
+  c5 *= .88 + .24 * st5; c5 *= .95 + .10 * gr5;
+  float wash5 = 1.0 - smoothstep(.42, .80, vAO324 + (st5 - .5) * .22);
+  c5 = mix(c5, vCol324 * vec3(.17, .13, .12), wash5 * .9);
+  diffuseColor.rgb = c5; roughnessFactor = 1.0; metalnessFactor = 0.0;
+  totalEmissiveRadiance += c5 * MR2_FILL; mr2Cap5 = min(c5 * 1.25 + vec3(.01), vec3(.72)) + vCol324 * vEm324;
 }
-#include <lights_physical_fragment>`.replace('MR2_FILL', (MR2S.fill === undefined ? .30 : MR2S.fill).toFixed(3)));
+#include <lights_physical_fragment>`.replace('MR2_FILL', (MR2S.fill === undefined ? .30 : MR2S.fill).toFixed(3)))
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3(0.0); reflectedLight.indirectSpecular = vec3(0.0);')
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, mr2Cap5);\n#include <opaque_fragment>');   // matte paint: no highlight from any lamp or from the sky, and a lamp close by never makes the paint glow (the phone screens still light up)
   };
-  m.customProgramCacheKey = () => 'people324-mr2-paint';
+  m.customProgramCacheKey = () => 'people324-mr2-figurine';
   m.envMapIntensity = .14;
   return m;
 }
 function mr2KuroAnims(A, P) {
-  // sitting on a floor mat, knees drawn up, feet flat: the hip joint a hand above the floor, so the whole body stays under 1 m
-  const floorSit = (J, t, f) => { const hipY = P.Lib[f.v].piv.thighL.y * f.sc; J.oy -= hipY - f.hipH; const b = Math.sin(t * .7 + f.ph * 6.0);
-    J.hipL[0] = f.hipF; J.hipR[0] = f.hipF - .08; J.knL = f.knF; J.knR = f.knF - .08; J.hipL[1] = .08; J.hipR[1] = .08; J.tor[0] = f.lean + .012 * b; J.tor[1] = 0; J.glassR = 0; J.glassL = 0; };
-  // both arms round the shins
-  A.mr2FloorHug = (J, t, f) => { floorSit(J, t, f); J.shL[0] = -.3; J.shL[1] = .9; J.shL[2] = -1.2; J.elL = 1.3; J.shR[0] = -.2; J.shR[1] = .8; J.shR[2] = -1.2; J.elR = 1.0; J.twL = 0; J.twR = 0; J.head[0] = -.12 + .03 * Math.sin(t * .4 + f.ph); J.head[1] = f.look + .22 * Math.sin(t * .21 + f.ph); };
-  // one arm round the shins, the other holds a phone over the knees
-  A.mr2FloorPhone = (J, t, f) => { floorSit(J, t, f); J.shL[0] = -.3; J.shL[1] = .9; J.shL[2] = -1.2; J.elL = 1.3; J.twL = 0; J.shR[0] = .8; J.shR[1] = -.2; J.shR[2] = -.6; J.elR = 2.3 + .03 * Math.sin(t * 4.2 + f.ph); J.twR = .5;
-    J.phone = 1; J.glow = .7 + .3 * Math.sin(t * 6 + f.ph * 3) * Math.sin(t * 1.3 + f.ph); J.head[0] = .30; J.head[1] = f.look; };
+  // on a low window bench, feet flat and drawn back under the knees, leaning forward with the forearms on the thighs: the head stays low and close to the glass
+  A.mr2Bench = (J, t, f) => { const sc = f.sc, pv = P.Lib[f.v].piv, hip = f.seatH + .075 * sc, b = Math.sin(t * .7 + f.ph * 6.0);
+    const lt = (pv.thighL.y - pv.shinL.y) * sc, ls = (pv.shinL.y - .09) * sc, hk = hip - lt * Math.cos(f.hipF), as = Math.acos(Math.max(-1, Math.min(1, (hk - .09 * sc) / ls))), kn = f.hipF + as;
+    J.oy += hip - pv.thighL.y * sc; J.hipL[0] = f.hipF; J.hipR[0] = f.hipF; J.hipL[1] = f.arms === 'lap' ? .05 : .10; J.hipR[1] = J.hipL[1]; J.knL = kn; J.knR = kn; J.tor[0] = f.lean + .012 * b; J.tor[1] = 0;
+    J.head[0] = -f.lean * .55 + f.nod; J.head[1] = f.look + .18 * Math.sin(t * .21 + f.ph);
+    const lap = f.arms === 'lap', s0 = lap ? .40 : .55 - f.lean * .2, s1 = lap ? -.04 : .12, e0 = lap ? 1.25 : 1.1;
+    J.shL[0] = s0; J.shL[1] = s1; J.elL = e0; J.twL = 0; J.shR[0] = s0; J.shR[1] = s1; J.elR = e0 + (f.holds === 'phone' ? .03 * Math.sin(t * 4.2 + f.ph) : 0); J.twR = 0; J.glassL = 0; J.glassR = 0;
+    if (f.holds === 'phone') { J.phone = 1; J.twR = .5; J.glow = .7 + .3 * Math.sin(t * 6 + f.ph * 3) * Math.sin(t * 1.3 + f.ph); } else if (f.holds === 'cup') J.glassR = 1; };
 }
-/* the third floor (figures 8 and 9 of MR1_KURO): the room is 1.68 m high and the slab above hides everything over about 1 m unless it is within 0.2 m of the glass; a figure on the floor by the corner glass is seen whole */
-const MR2_KURO_SEATS = { 8: [19.21, 19.85, 58, 'mr2FloorPhone', { hipF: 2.60, knF: 2.45, lean: .35, look: -.10, hipH: .18 }], 9: [19.85, 19.21, 32, 'mr2FloorHug', { hipF: 2.60, knF: 2.45, lean: .35, look: .30, hipH: .18 }] };
+/* the third floor (figures 8 and 9 of MR1_KURO). The room is 1.68 m high: the slab above hides whatever is higher than about 1.48 m minus its distance from the glass, and the vine of the roof terrace hangs in front of the south pane.
+   Both people sit on low benches by the corner glass. Each sits on a window bench along the glass. South pane: back to the glass, the head in the gap between two hanging clumps of the vine. East pane: side-on to the glass, facing the corner, looking out: [x, z, facing in degrees, pose, options, kit body for the joints, size] (tools: work/fk_check.py, rays against the shop and the vine) */
+const MR2_KURO_SEATS = { 8: [19.57, 20.29, -124, 'mr2Bench', { seatH: .22, hipF: 1.6, lean: 0, nod: .05, look: .2, holds: '', arms: 'lap' }, 'v0', .95], 9: [20.15, 19.36, 90, 'mr2Bench', { seatH: .22, hipF: 1.6, lean: .2, nod: 0, look: .6, holds: '', arms: 'lap' }, 'v0', .92] };
 function mr2KuroSeats(figs) {
-  for (const k of Object.keys(MR2_KURO_SEATS)) { const f = figs[k], [x, z, deg, anim, o] = MR2_KURO_SEATS[k]; if (!f) continue; const q = MR2S.seat && MR2S.seat[k] ? MR2S.seat[k] : null;
-    f.pos = [q ? q[0] : x, 6.62, q ? q[1] : z]; f.yaw = Math.PI / 2 - (q ? q[2] : deg) * Math.PI / 180; f.anim = anim; delete f.seat; delete f.seatFlex; delete f.mode; Object.assign(f, o); }
+  for (const k of Object.keys(MR2_KURO_SEATS)) { const f = figs[k], [x, z, deg, anim, o, v, sc] = MR2_KURO_SEATS[k]; if (!f) continue; const q = MR2S.seat && MR2S.seat[k] ? MR2S.seat[k] : null;
+    f.pos = [q ? q[0] : x, 6.62, q ? q[1] : z]; f.yaw = Math.PI / 2 - (q ? q[2] : deg) * Math.PI / 180; f.anim = anim; f.v = v; f.sc = sc; delete f.seat; delete f.seatFlex; delete f.mode; Object.assign(f, o); if (q && q[3] !== undefined) f.lean = q[3]; if (q && q[4] !== undefined) f.seatH = q[4]; }
   MR2S.report.kuro = { seats: Object.keys(MR2_KURO_SEATS).length, paint: true };
 }
 function mr2KuroPhone(old) { let n = 0; for (const o of old) { const m = o.material; if (!m || !m.isMeshStandardMaterial) continue; m.roughness = .93; m.metalness = 0; m.envMapIntensity = .14; m.needsUpdate = true; n++; } MR2S.report.kuro = { matte: n }; }
@@ -20177,7 +20266,7 @@ function mr2VendRowCells(g, cell, FONT) {
     g.fillStyle = '#0b0e13'; g.fillRect(x + 8, y + 282, w - 16, 74); g.fillStyle = '#7a2a1c'; g.fillRect(x + 14, y + 290, 70, 22); }
 }
 const MR2_ROW_QUAD = [null, ['mr2snack', -.10, 1.36, .378, .60, 1.28, 2, .62], ['mr2gacha', 0, .945, .258, .86, 1.67, 0, .70], ['mr2old', -.10, 1.04, .378, .60, 1.30, 1, .40]];
-/* the single machines, the cushions and the fire escapes: built once the street detail pack exists (it parks the machines inside its own footprints) */
+/* the single machines, the third-floor benches and the fire escapes: built once the street detail pack exists (it parks the machines inside its own footprints) */
 function runMr2Street() {
   const T = THREE, R = MR2S.report, P = [], G = []; let body = null, front = null;
   scene.traverse(o => { if (o.isInstancedMesh && o.name === 'vending171-body') body = o; else if (o.isInstancedMesh && o.name === 'vending144-front') front = o; });
@@ -20197,13 +20286,10 @@ function runMr2Street() {
       body.instanceMatrix.needsUpdate = true; front.instanceMatrix.needsUpdate = true; if (!left) { body.visible = false; front.visible = false; }
     }
   } else R.vend.skip = 'old machines not found';
-  if (!PHONE352 && MR1S.kuro.mode === 'cluster') {      // a straw mat and a cushion under each of the two third-floor figures: the floor they sit on is seen
-    for (const [k, col] of [[8, [.05, .08, .22]], [9, [.34, .07, .06]]]) { const s = MR2_KURO_SEATS[k], q = MR2S.seat && MR2S.seat[k] ? MR2S.seat[k] : s, a = q[2] * Math.PI / 180, fx = Math.cos(a), fz = Math.sin(a), y = 6.62, rot = [0, -a, 0];
-      const at = (fw, lat) => [q[0] + fx * fw - fz * lat, q[1] + fz * fw + fx * lat];
-      let c = at(.10, 0); mr2Push(P, winv, c[0], y + .012, c[1], .82, .024, .70, [.30, .26, .15], rot); mr2Push(P, winv, c[0], y + .010, c[1], .86, .020, .74, [.05, .07, .05], rot);      // mat with a dark cloth edge
-      c = at(-.06, 0); mr2Push(P, winv, c[0], y + .055, c[1], .44, .07, .46, col, rot);
-      if (k === 9) { c = at(.16, .36); mr2Push(P, winv, c[0], y + .035, c[1], .20, .02, .15, [.12, .025, .02], rot); c = at(.18, .34); mr2Push(P, winv, c[0], y + .075, c[1], .055, .06, .055, [.42, .42, .38], rot); c = at(.12, .40); mr2Push(P, winv, c[0], y + .08, c[1], .07, .07, .07, [.16, .10, .05], rot); }      // tray, cup, small pot
-      else { c = at(.05, -.37); mr2Push(P, winv, c[0], y + .15, c[1], .12, .26, .28, [.30, .24, .13], rot); c = at(.05, -.37); mr2Push(P, winv, c[0], y + .30, c[1], .02, .06, .16, [.08, .06, .04], rot); } }      // a tote bag
+  if (!PHONE352 && MR1S.kuro.mode === 'cluster') {      // the two low benches of the third floor (dark wood, a cushion on top): what the two people there sit on
+    const y = 6.62, wood = [.07, .045, .03];
+    mr2Push(P, winv, 19.60, y + .08, 20.26, .74, .16, .32, wood); mr2Push(P, winv, 19.60, y + .19, 20.26, .78, .06, .35, [.50, .44, .32]);      // south pane: window bench along the glass
+    mr2Push(P, winv, 20.25, y + .08, 19.38, .32, .16, .70, wood); mr2Push(P, winv, 20.25, y + .19, 19.38, .35, .06, .74, [.50, .44, .32]);      // east pane: the same bench along its glass
   }
   try { runMr2Fire(P, G, winv); } catch (e) { console.error('[mr2 fire] failed', e); MR2S.errors.push('fire ' + (e && e.message)); }
   if (PHONE352 || !P.length) return;
@@ -20553,8 +20639,8 @@ async function runMr1Kuro() {
       if (anim === 'stand2') { f.mode = i === 6 ? 'drink' : 'phone'; f.pos = [x, y0, i === 6 ? 19.76 : 19.72]; f.yaw += i === 6 ? -.35 : .5; }
       f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: L[4].map(q => q * .8), visor: [.10, .10, .12], gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
       return f; });
-    if (MR2) { mr2KuroAnims(A, P); mr2KuroSeats(figs); }   /* RUN375M */
-    const c = P.cluster('kuro', figs, MR2 ? { rim: 0xffc890, rimK: .03, fill: 0, env: .14, shadow: false, mr2: true } : { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    if (MR2) { mr2KuroAnims(A, P); mr2KuroSeats(figs); mr2KuroFigurines(P, figs); }   /* RUN375M */
+    const c = P.cluster('kuro', figs, MR2 ? { rim: 0xffc890, rimK: 0, fill: 0, env: .14, shadow: false, mr2: true } : { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
     for (let i = 0; i < figs.length; i++) { const o = i * (16 * 4 + 13) * 4 + 16 * 16; for (const q of ['trim', 'visor', 'drink']) c.data[o + P.RN[q] * 4 + 3] = 0; } c.tex.needsUpdate = true;   // painted figures: piping, glasses and cups do not glow (the phone screens still do)
     api.root.updateWorldMatrix(true, false); for (const m of [c.mesh, c.meshLo]) { if (!m) continue; m.layers.set(1); api.root.add(m); m.updateMatrixWorld(true); }
     api.clusters.push(c); c.setLod(camera.zoom >= 4.6 && !(typeof CFG !== 'undefined' && CFG.quality === 'low'));
