@@ -537,6 +537,7 @@ const MR1 = !/[?&]mr1=0(&|$)/.test(location.search);
 /* RUN375M_MODELROUND2_SWITCH: model round 2 (7 Dec 2026): KURO figures as painted miniatures, vending machines, back-wall fire escapes. ?mr2=0 gives the page as it was before the round.
    The phone tier takes only what costs nothing: no added draw and no added triangle. The code is in RUN375M_MODELROUND2 (before the round 1 block). */
 const MR2 = !/[?&]mr2=0(&|$)/.test(location.search);
+const MR2K = MR2 && /[?&]mr2k=1(&|$)/.test(location.search);   /* RUN375M: the KURO figurine part of round 2 is held (Jash, 7 Dec: keep round 1's figures); ?mr2k=1 shows it */
 const MR2S = window.__MR2__ = { on: MR2, tier: PHONE352 ? 'phone' : 'full', errors: [], report: {}, fill: .26, glow: .55, fk: 1, seat: null };
 const MR1S = window.__MR1__ = { on: MR1, tier: PHONE352 ? 'phone' : 'full', errors: [], kuroOld: [], kuro: {}, pods: {},
   wac: { units: [], kinds: {}, addTris: 0, PAINT: [[.36, .32, .24], [.40, .40, .37], [.20, .31, .25], [.19, .25, .33], [.30, .11, .07], [.33, .27, .14], [.19, .21, .12]] } };
@@ -20286,7 +20287,7 @@ function runMr2Street() {
       body.instanceMatrix.needsUpdate = true; front.instanceMatrix.needsUpdate = true; if (!left) { body.visible = false; front.visible = false; }
     }
   } else R.vend.skip = 'old machines not found';
-  if (!PHONE352 && MR1S.kuro.mode === 'cluster') {      // the two low benches of the third floor (dark wood, a cushion on top): what the two people there sit on
+  if (MR2K && !PHONE352 && MR1S.kuro.mode === 'cluster') {      // the two low benches of the third floor (dark wood, a cushion on top): what the two people there sit on
     const y = 6.62, wood = [.07, .045, .03];
     mr2Push(P, winv, 19.60, y + .08, 20.26, .74, .16, .32, wood); mr2Push(P, winv, 19.60, y + .19, 20.26, .78, .06, .35, [.50, .44, .32]);      // south pane: window bench along the glass
     mr2Push(P, winv, 20.25, y + .08, 19.38, .32, .16, .70, wood); mr2Push(P, winv, 20.25, y + .19, 19.38, .35, .06, .74, [.50, .44, .32]);      // east pane: the same bench along its glass
@@ -20639,8 +20640,8 @@ async function runMr1Kuro() {
       if (anim === 'stand2') { f.mode = i === 6 ? 'drink' : 'phone'; f.pos = [x, y0, i === 6 ? 19.76 : 19.72]; f.yaw += i === 6 ? -.35 : .5; }
       f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: L[4].map(q => q * .8), visor: [.10, .10, .12], gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
       return f; });
-    if (MR2) { mr2KuroAnims(A, P); mr2KuroSeats(figs); mr2KuroFigurines(P, figs); }   /* RUN375M */
-    const c = P.cluster('kuro', figs, MR2 ? { rim: 0xffc890, rimK: 0, fill: 0, env: .14, shadow: false, mr2: true } : { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    if (MR2K) { mr2KuroAnims(A, P); mr2KuroSeats(figs); mr2KuroFigurines(P, figs); }   /* RUN375M */
+    const c = P.cluster('kuro', figs, MR2K ? { rim: 0xffc890, rimK: 0, fill: 0, env: .14, shadow: false, mr2: true } : { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
     for (let i = 0; i < figs.length; i++) { const o = i * (16 * 4 + 13) * 4 + 16 * 16; for (const q of ['trim', 'visor', 'drink']) c.data[o + P.RN[q] * 4 + 3] = 0; } c.tex.needsUpdate = true;   // painted figures: piping, glasses and cups do not glow (the phone screens still do)
     api.root.updateWorldMatrix(true, false); for (const m of [c.mesh, c.meshLo]) { if (!m) continue; m.layers.set(1); api.root.add(m); m.updateMatrixWorld(true); }
     api.clusters.push(c); c.setLod(camera.zoom >= 4.6 && !(typeof CFG !== 'undefined' && CFG.quality === 'low'));
@@ -20665,7 +20666,7 @@ async function runMr1Kuro() {
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb; }
     g.setAttribute('color', new T.BufferAttribute(col, 3)); pos.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); o.material.vertexColors = true; o.material.needsUpdate = true; n += pos.count; }
   K.mode = 'tint'; K.verts = n;
-  if (MR2) mr2KuroPhone(old);   /* RUN375M */
+  if (MR2K) mr2KuroPhone(old);   /* RUN375M */
 }
 if (MR1) { try { await runMr1Kuro(); } catch (e) { console.error('[mr1 kuro] failed', e); MR1S.errors.push('kuro ' + (e && e.message)); for (const o of MR1S.kuroOld) o.visible = true; } }
 /* RUN374M_MODELROUND1_END */
