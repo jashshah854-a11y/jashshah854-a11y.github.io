@@ -534,6 +534,10 @@ window.__TIER352__ = PHONE352 ? 'phone' : 'full';
 /* RUN374M_MODELROUND1_SWITCH: model round 1 (1 Dec 2026): KURO shop figures, wall condensers, capsule pods. ?mr1=0 gives the page as it was before the round.
    The phone tier takes only what costs nothing: no added draw and no added triangle. The code is in RUN374M_MODELROUND1 (after the capsule block). */
 const MR1 = !/[?&]mr1=0(&|$)/.test(location.search);
+/* RUN375M_MODELROUND2_SWITCH: model round 2 (7 Dec 2026): KURO figures as painted miniatures, vending machines, back-wall fire escapes. ?mr2=0 gives the page as it was before the round.
+   The phone tier takes only what costs nothing: no added draw and no added triangle. The code is in RUN375M_MODELROUND2 (before the round 1 block). */
+const MR2 = !/[?&]mr2=0(&|$)/.test(location.search);
+const MR2S = window.__MR2__ = { on: MR2, tier: PHONE352 ? 'phone' : 'full', errors: [], report: {}, fill: .26, glow: .55, fk: 1, seat: null };
 const MR1S = window.__MR1__ = { on: MR1, tier: PHONE352 ? 'phone' : 'full', errors: [], kuroOld: [], kuro: {}, pods: {},
   wac: { units: [], kinds: {}, addTris: 0, PAINT: [[.36, .32, .24], [.40, .40, .37], [.20, .31, .25], [.19, .25, .33], [.30, .11, .07], [.33, .27, .14], [.19, .21, .12]] } };
 /* RUN361_CLOSEUP_A_BEGIN: close-up pass 1, part A (light pools and reflections, compiled into the lit shaders).
@@ -18093,6 +18097,7 @@ mat4 sk324 = skin324(aFig, aMeta.x); objectNormal = normalize(mat3(sk324) * obje
   totalEmissiveRadiance += acc * diffuseColor.rgb * uLK * mix(0.5, 1.0, vAO324); }`);
     };
     m.customProgramCacheKey = () => 'people324-v2';
+    if (MR2 && opts.mr2) mr2FigPaint(m);   /* RUN375M: painted miniature figures (the KURO shop cluster) */
     // shadow caster: the same bone transform
     const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
     d.onBeforeCompile = sh => {
@@ -19993,6 +19998,277 @@ async function run341cBody(added) {
 }
 try { window.__CAPSULE341__ = await run341cCapsule(); } catch (e) { console.error('[capsule341] failed', e); window.__CAPSULE341__ = { error: String(e) }; }
 /* RUN341C_CAPSULE_END */
+/* RUN375M_MODELROUND2_BEGIN: model round 2 (7 Dec 2026). Three models reach for the "physical miniature" look and stop reading as copies; ?mr2=0 gives the page as it was before the round (model round 1).
+   (1) KURO shop figures: the 13 people of round 1 are painted, not glossy. Desktop: their cluster gets a paint shader (flat matte paint, a dark wash in the recesses, a dry-brushed highlight on what faces up,
+       brush mottling, almost no reflection and no rim glow). The two third-floor figures sat where the slab above hides the upper body from the page's own view angle; they now sit on floor cushions
+       by the corner glass, where rays against the shop's own triangles show a whole seated person (tools/kuro_sight.py). Phone tier: the old figure meshes only turn matte (no draw, no triangle).
+   (2) Vending machines: the single Run144 / Run171 box (5 stand in view) becomes five different machines built from boxes (drinks with a lit topper and a bin, a tall frozen-food machine, a low wide
+       hot-food machine under a small canopy, a slim umbrella machine, a battered old one), with their own lit fronts from one small atlas. In the detail pack's row of four, machines 2 to 4 become
+       a tall snack machine, a bank of capsule-toy machines and a worn machine with a dying light; they are merged into the pack's own draws. Phone tier: colour and size per single machine only.
+   (3) Back-wall fire escape: the five copies become five builds of the same kit: mirrored or not, drop ladder down / raised / gone, own paint and rust, lamp and sign on or off, and what people keep
+       on a landing (plants, towels over the rail, a crate, a paper lantern, a string of bulbs). The two on the tower wall are joined by a ladder into one tall escape. Same four draws as before.
+       Phone tier: paint colour per escape only.
+   Desktop adds two draws (paint, glow) and removes two (the old machine body and front). Shared state: window.__MR2__ (made beside the switch). */
+const MR2_GLSL_NOISE = 'float mr2h3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float mr2n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(mr2h3(i), mr2h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(mr2h3(i + vec3(0.0, 1.0, 0.0)), mr2h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(mr2h3(i + vec3(0.0, 0.0, 1.0)), mr2h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(mr2h3(i + vec3(0.0, 1.0, 1.0)), mr2h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }';
+/* ---------------------------------------------------------------- (1) KURO: painted figurines */
+function mr2FigPaint(m) {
+  const inner = m.onBeforeCompile;
+  m.onBeforeCompile = sh => { inner(sh);
+    sh.vertexShader = sh.vertexShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375;').replace('vec3 transformed = (sk324', 'vRest375 = position; vec3 transformed = (sk324');
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vWP324;', 'varying vec3 vWP324; varying vec3 vRest375;\n' + MR2_GLSL_NOISE + '\n')
+      .replace('#include <lights_physical_fragment>', `{ // RUN375M: hand-painted miniature: flat matte paint, a dark wash in the recesses, light from straight above painted in (zenithal), a dry-brushed highlight on what faces up, brush mottling
+  vec3 nW5 = inverseTransformDirection(normal, viewMatrix);
+  float wash5 = 1.0 - smoothstep(.40, .92, vAO324);
+  vec3 c5 = vCol324; float l5 = dot(c5, vec3(.30, .59, .11));
+  c5 = mix(vec3(l5), c5, .96);
+  float mot5 = mr2n3(vRest375 * 46.0) * .6 + mr2n3(vRest375 * 140.0) * .4;
+  c5 *= .86 + .28 * mot5;
+  c5 = mix(c5, c5 * vec3(.30, .23, .19), wash5 * .9);
+  c5 *= mix(.50, 1.12, smoothstep(-.7, .75, nW5.y));
+  float up5 = smoothstep(.55, .98, nW5.y);
+  c5 += (c5 * .45 + vec3(.030, .026, .020)) * up5 * (1.0 - wash5) * (.5 + .5 * mot5);
+  diffuseColor.rgb = c5; roughnessFactor = .93; metalnessFactor = 0.0;
+  totalEmissiveRadiance += c5 * vec3(1.0, .80, .58) * MR2_FILL * mix(.55, 1.0, vAO324);
+}
+#include <lights_physical_fragment>`.replace('MR2_FILL', (MR2S.fill === undefined ? .30 : MR2S.fill).toFixed(3)));
+  };
+  m.customProgramCacheKey = () => 'people324-mr2-paint';
+  m.envMapIntensity = .14;
+  return m;
+}
+function mr2KuroAnims(A, P) {
+  // sitting on a floor mat, knees drawn up, feet flat: the hip joint a hand above the floor, so the whole body stays under 1 m
+  const floorSit = (J, t, f) => { const hipY = P.Lib[f.v].piv.thighL.y * f.sc; J.oy -= hipY - f.hipH; const b = Math.sin(t * .7 + f.ph * 6.0);
+    J.hipL[0] = f.hipF; J.hipR[0] = f.hipF - .08; J.knL = f.knF; J.knR = f.knF - .08; J.hipL[1] = .08; J.hipR[1] = .08; J.tor[0] = f.lean + .012 * b; J.tor[1] = 0; J.glassR = 0; J.glassL = 0; };
+  // both arms round the shins
+  A.mr2FloorHug = (J, t, f) => { floorSit(J, t, f); J.shL[0] = -.3; J.shL[1] = .9; J.shL[2] = -1.2; J.elL = 1.3; J.shR[0] = -.2; J.shR[1] = .8; J.shR[2] = -1.2; J.elR = 1.0; J.twL = 0; J.twR = 0; J.head[0] = -.12 + .03 * Math.sin(t * .4 + f.ph); J.head[1] = f.look + .22 * Math.sin(t * .21 + f.ph); };
+  // one arm round the shins, the other holds a phone over the knees
+  A.mr2FloorPhone = (J, t, f) => { floorSit(J, t, f); J.shL[0] = -.3; J.shL[1] = .9; J.shL[2] = -1.2; J.elL = 1.3; J.twL = 0; J.shR[0] = .8; J.shR[1] = -.2; J.shR[2] = -.6; J.elR = 2.3 + .03 * Math.sin(t * 4.2 + f.ph); J.twR = .5;
+    J.phone = 1; J.glow = .7 + .3 * Math.sin(t * 6 + f.ph * 3) * Math.sin(t * 1.3 + f.ph); J.head[0] = .30; J.head[1] = f.look; };
+}
+/* the third floor (figures 8 and 9 of MR1_KURO): the room is 1.68 m high and the slab above hides everything over about 1 m unless it is within 0.2 m of the glass; a figure on the floor by the corner glass is seen whole */
+const MR2_KURO_SEATS = { 8: [19.21, 19.85, 58, 'mr2FloorPhone', { hipF: 2.60, knF: 2.45, lean: .35, look: -.10, hipH: .18 }], 9: [19.85, 19.21, 32, 'mr2FloorHug', { hipF: 2.60, knF: 2.45, lean: .35, look: .30, hipH: .18 }] };
+function mr2KuroSeats(figs) {
+  for (const k of Object.keys(MR2_KURO_SEATS)) { const f = figs[k], [x, z, deg, anim, o] = MR2_KURO_SEATS[k]; if (!f) continue; const q = MR2S.seat && MR2S.seat[k] ? MR2S.seat[k] : null;
+    f.pos = [q ? q[0] : x, 6.62, q ? q[1] : z]; f.yaw = Math.PI / 2 - (q ? q[2] : deg) * Math.PI / 180; f.anim = anim; delete f.seat; delete f.seatFlex; delete f.mode; Object.assign(f, o); }
+  MR2S.report.kuro = { seats: Object.keys(MR2_KURO_SEATS).length, paint: true };
+}
+function mr2KuroPhone(old) { let n = 0; for (const o of old) { const m = o.material; if (!m || !m.isMeshStandardMaterial) continue; m.roughness = .93; m.metalness = 0; m.envMapIntensity = .14; m.needsUpdate = true; n++; } MR2S.report.kuro = { matte: n }; }
+function mr2Weather(m, rustK, fill, tag, k0) {
+  const inner = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { if (inner) inner(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW375;').replace('#include <project_vertex>', '#include <project_vertex>\nvW375 = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW375;\n' + MR2_GLSL_NOISE + '\n').replace('#include <color_fragment>', `#include <color_fragment>
+{ float n5 = mr2n3(vW375 * 11.0) * .6 + mr2n3(vW375 * 37.0) * .4;
+  diffuseColor.rgb *= .80 + .40 * n5;
+  float r5 = smoothstep(.56, .70, mr2n3(vW375 * 2.7 + 5.3) * .6 + mr2n3(vW375 * 9.0 + 1.7) * .4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .085, .035) * (.55 + .9 * n5), r5 * ${rustK.toFixed(2)});
+  totalEmissiveRadiance += diffuseColor.rgb * ${fill.toFixed(2)}; }`); };   // a little of its own colour, so the paint reads on an unlit back wall
+  m.customProgramCacheKey = () => (k0 || '') + '|mr2-weather-' + tag; return m;
+}
+/* ---------------------------------------------------------------- shared small geometry helpers (colours in the vertices; boxes) */
+function mr2Push(L, X, cx, cy, cz, sx, sy, sz, rgb, rot) { const g = mr1Box(null, cx, cy, cz, sx, sy, sz, rgb, rot); if (X) g.applyMatrix4(X); L.push(g); return g; }
+/* a lit quad on the glow atlas (cell = [x, y, w, h] in pixels of a 1024 atlas), facing +z in the local frame */
+function mr2Quad(L, X, cell, cx, cy, cz, w, h, AT) { const T = THREE, g = new T.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell[0] + uv.getX(i) * cell[2]) / AT, 1 - (cell[1] + (1 - uv.getY(i)) * cell[3]) / AT);
+  g.translate(cx, cy, cz); if (X) g.applyMatrix4(X); L.push(g); return g; }
+/* a lit box in one flat atlas colour (a lantern, a bulb) */
+function mr2GlowBox(L, X, cell, cx, cy, cz, sx, sy, sz, AT) { const T = THREE, g = new T.BoxGeometry(sx, sy, sz), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell[0] + cell[2] * .5) / AT, 1 - (cell[1] + cell[3] * .5) / AT); g.translate(cx, cy, cz); if (X) g.applyMatrix4(X); L.push(g); return g; }
+/* ---------------------------------------------------------------- (2) vending machines */
+const MR2_AT = 1024;
+const MR2_CELL = { drinks: [0, 0, 296, 408], frozen: [300, 0, 256, 480], hot: [560, 0, 360, 280], slim: [560, 290, 160, 200], old: [0, 420, 296, 408], top: [300, 490, 320, 64], warm: [300, 570, 16, 16], red: [324, 570, 16, 16], pale: [348, 570, 16, 16], green: [372, 570, 16, 16] };
+function mr2Products(g, x, y, w, h, rows, cols, pal, seed, dim) {
+  const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, dim ? '#6e6a52' : '#f3ead8'); gr.addColorStop(1, dim ? '#3c3d30' : '#d9c7a4'); g.fillStyle = gr; g.fillRect(x, y, w, h);
+  const ch = h / rows, cw = w / cols;
+  for (let r = 0; r < rows; r++) { for (let c = 0; c < cols; c++) { const k = (r * 7 + c * 3 + seed) % 3, px = x + c * cw + cw * .2, py = y + r * ch + ch * .12, pw = cw * .6, ph = ch * .62; g.fillStyle = pal[(r * 2 + c + seed) % pal.length]; g.globalAlpha = dim ? .8 : 1;
+      g.beginPath(); if (k === 0) g.roundRect(px, py + ph * .2, pw, ph * .8, 4); else if (k === 1) g.roundRect(px + pw * .2, py, pw * .6, ph, 5); else g.roundRect(px, py + ph * .4, pw, ph * .6, 4); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(px + pw * .22, py + ph * .3, pw * .14, ph * .5); g.globalAlpha = 1; g.fillStyle = dim ? '#4a3a18' : '#c0731c'; g.fillRect(px + pw * .2, y + r * ch + ch * .8, pw * .6, ch * .07); }
+    g.fillStyle = dim ? '#15150f' : '#5b5346'; g.fillRect(x, y + (r + 1) * ch - ch * .08, w, ch * .06); }
+}
+function mr2VendAtlas() {
+  const T = THREE, cv = document.createElement('canvas'); cv.width = MR2_AT; cv.height = MR2_AT; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, MR2_AT, MR2_AT);
+  const FONT = '"Noto Sans JP","Yu Gothic","Meiryo","MS Gothic","Segoe UI",sans-serif', C = MR2_CELL;
+  { const [x, y, w, h] = C.drinks; mr2Products(g, x, y, w, h, 4, 6, ['#c8262c', '#2a68c0', '#e6b830', '#2c9a58', '#f4f1e6', '#7a3ab0', '#1e1e1e', '#e8742c'], 1, false); }
+  { const [x, y, w, h] = C.frozen; const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#d7ecf6'); gr.addColorStop(1, '#8dbfd8'); g.fillStyle = gr; g.fillRect(x, y, w, h);
+    const pal = ['#f2c6d0', '#f6e7b0', '#7a4a2a', '#bfe3c0', '#f4f4f0', '#e89ab0'];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) { const cx = x + 44 + c * 84, cy = y + 60 + r * 112; g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(cx - 36, cy - 48, 72, 100, 8); g.fill();
+      g.fillStyle = '#c99a5a'; g.beginPath(); g.moveTo(cx - 16, cy + 2); g.lineTo(cx + 16, cy + 2); g.lineTo(cx, cy + 40); g.fill(); g.fillStyle = pal[(r * 3 + c) % pal.length]; g.beginPath(); g.arc(cx, cy - 10, 20, 0, 6.3); g.fill(); g.fillStyle = '#1c4a7a'; g.fillRect(cx - 22, cy + 42, 44, 6); }
+    g.fillStyle = '#134a86'; g.fillRect(x, y, w, 14); }
+  { const [x, y, w, h] = C.hot; g.fillStyle = '#f0b040'; g.fillRect(x, y, w, h); const pal = ['#b8431c', '#e8c890', '#7a2a12', '#d89030'];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const cx = x + 48 + c * 88, cy = y + 76 + r * 126; g.fillStyle = '#fff6e0'; g.beginPath(); g.roundRect(cx - 38, cy - 50, 76, 104, 6); g.fill(); g.fillStyle = '#2a2420'; g.beginPath(); g.arc(cx, cy - 8, 28, 0, 6.3); g.fill(); g.fillStyle = pal[(r + c) % 4]; g.beginPath(); g.arc(cx, cy - 8, 22, 0, 6.3); g.fill();
+      g.fillStyle = '#f4e9c8'; g.beginPath(); g.arc(cx - 6, cy - 12, 7, 0, 6.3); g.fill(); g.fillStyle = '#b02818'; g.fillRect(cx - 24, cy + 30, 48, 12); }
+    g.fillStyle = '#a02414'; g.fillRect(x, y, w, 16); g.font = '900 15px ' + FONT; g.fillStyle = '#fff2d0'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('あったか  ●  HOT  ●  24H', x + w / 2, y + 9); }
+  { const [x, y, w, h] = C.slim; g.fillStyle = '#bfe0f0'; g.fillRect(x, y, w, h); g.fillStyle = '#1a4f9a'; g.fillRect(x, y, w, 40); g.font = '900 24px ' + FONT; g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('傘  ¥500', x + w / 2, y + 21);
+    for (let c = 0; c < 4; c++) { const cx = x + 26 + c * 36; g.fillStyle = ['#1c1c20', '#c8262c', '#f4f1e6', '#2a68c0'][c]; g.fillRect(cx - 5, y + 62, 10, 112); g.fillStyle = '#8a6a3a'; g.fillRect(cx - 3, y + 52, 6, 12); g.fillRect(cx - 3, y + 174, 6, 10); } }
+  { const [x, y, w, h] = C.old; mr2Products(g, x, y, w, h, 4, 6, ['#8a3a34', '#3a5a80', '#9a8438', '#3c6a4c', '#a8a48e'], 2, true);
+    g.fillStyle = 'rgba(4,4,3,.82)'; g.fillRect(x, y, w * .34, h); g.fillStyle = 'rgba(4,4,3,.55)'; g.fillRect(x + w * .34, y + h * .5, w * .33, h * .5); g.fillStyle = '#d8d2b8'; g.fillRect(x + w * .52, y + h * .16, w * .3, h * .2); g.fillStyle = '#2a2a24'; for (let i = 0; i < 4; i++) g.fillRect(x + w * .55, y + h * (.19 + i * .04), w * .24, 3); }
+  { const [x, y, w, h] = C.top; g.fillStyle = '#b01c22'; g.fillRect(x, y, w, h); g.font = '900 40px ' + FONT; g.fillStyle = '#fff4dc'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ドリンク  DRINK', x + w / 2, y + h / 2 + 2); }
+  for (const [k, col] of [['warm', '#ffc878'], ['red', '#ff4a30'], ['pale', '#dfeaff'], ['green', '#38e088']]) { const [x, y, w, h] = C[k]; g.fillStyle = col; g.fillRect(x - 2, y - 2, w + 4, h + 4); }
+  const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8; return tex;
+}
+/* one machine in its own frame: x across, y up from the pavement, front at +z; the Run144 footprint is .9 x .72. P = paint boxes, G = lit quads */
+function mr2Machine(kind, X, P, G) {
+  const B = (cx, cy, cz, sx, sy, sz, rgb, rot) => mr2Push(P, X, cx, cy, cz, sx, sy, sz, rgb, rot), Q = (cell, cx, cy, cz, w, h) => mr2Quad(G, X, MR2_CELL[cell], cx, cy, cz, w, h, MR2_AT), L = (cell, cx, cy, cz, sx, sy, sz) => mr2GlowBox(G, X, MR2_CELL[cell], cx, cy, cz, sx, sy, sz, MR2_AT);
+  const DK = [.018, .02, .024], STEEL = [.16, .17, .18], RUST = [.16, .07, .03], GRIME = [.05, .045, .04];
+  const feet = (w, d) => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * (w / 2 - .07), .03, sz * (d / 2 - .07), .08, .06, .08, DK); };
+  if (kind === 'drink') { const c = [.42, .04, .05], c2 = [.30, .03, .04];
+    feet(.9, .72); B(0, .16, 0, .9, .20, .72, c2); B(0, .995, 0, .9, 1.47, .72, c); B(0, 1.78, 0, .92, .10, .74, [.34, .33, .30]);          // kick base, body, cream cap
+    B(0, 1.22, .345, .82, 1.10, .05, DK); Q('drinks', -.03, 1.22, .374, .70, 1.00);                                                           // window frame + lit shelves
+    B(.37, 1.16, .365, .06, .90, .03, [.30, .30, .28]); L('green', .37, 1.42, .384, .03, .03, .006); L('warm', .37, 1.32, .384, .03, .05, .006);      // coin column
+    B(0, .50, .352, .80, .26, .04, [.07, .07, .075]); B(-.05, .46, .378, .56, .13, .02, DK); B(.30, .50, .378, .12, .16, .02, STEEL);           // delivery bay
+    B(0, 1.97, 0, .94, .26, .30, c2); Q('top', 0, 1.97, .152, .86, .18);                                                                       // lit topper
+    B(-.452, 1.0, 0, .008, .30, .50, [.36, .35, .32]); B(0, .08, .30, .9, .05, .10, GRIME);
+    B(.70, .40, -.06, .36, .80, .36, [.10, .14, .12]); B(.70, .82, -.06, .38, .04, .38, [.06, .09, .08]); B(.62, .66, .125, .09, .09, .012, DK); B(.78, .66, .125, .09, .09, .012, DK); }   // recycling bin with two holes
+  else if (kind === 'tall') { const c = [.035, .10, .30], w = [.40, .42, .44];
+    feet(.78, .7); B(0, .14, 0, .78, .16, .70, [.02, .05, .16]); B(0, 1.02, 0, .78, 1.60, .70, c); B(0, 1.98, 0, .78, .32, .70, w); B(0, 2.16, 0, .80, .05, .72, [.02, .05, .16]);
+    B(0, 1.34, .335, .70, 1.28, .05, DK); Q('frozen', 0, 1.34, .364, .62, 1.18);
+    B(0, .50, .34, .62, .28, .04, [.06, .07, .09]); B(0, .44, .365, .46, .10, .02, DK); L('pale', .26, .62, .366, .05, .03, .006);
+    B(0, 1.99, .352, .56, .16, .006, [.06, .16, .40]); B(.30, 2.22, -.1, .12, .08, .30, STEEL); B(-.2, 2.21, -.12, .22, .06, .22, STEEL); }
+  else if (kind === 'hot') { const c = [.50, .30, .03], c2 = [.34, .19, .02];
+    feet(1.08, .7); B(0, .14, 0, 1.08, .16, .70, c2); B(0, .86, 0, 1.08, 1.28, .70, c); B(0, 1.53, 0, 1.10, .06, .72, [.28, .26, .22]);
+    B(0, 1.10, .335, .98, .78, .05, DK); Q('hot', 0, 1.10, .364, .90, .70);
+    B(0, .62, .42, 1.0, .04, .22, STEEL); B(-.3, .42, .352, .30, .26, .02, DK); B(.25, .44, .352, .34, .20, .02, [.07, .07, .075]); L('warm', .44, .50, .366, .04, .04, .006);
+    for (let i = 0; i < 6; i++) B(-.5 + i * .2, 1.70, .30, .2, .03, .66, i % 2 ? [.44, .40, .32] : [.44, .05, .04], [.38, 0, 0]);      // striped canopy
+    B(-.56, 1.60, .05, .03, .30, .03, DK); B(.56, 1.60, .05, .03, .30, .03, DK); B(0, 1.84, -.02, 1.2, .03, .04, DK); }
+  else if (kind === 'slim') { const c = [.40, .40, .37];
+    feet(.56, .5); B(0, .13, -.11, .56, .14, .50, [.20, .20, .19]); B(0, .95, -.11, .56, 1.50, .50, c); B(0, 1.76, -.13, .56, .16, .46, c, [-.22, 0, 0]); B(0, 1.70, -.11, .58, .03, .52, [.05, .14, .34]);
+    B(0, 1.30, .125, .46, .58, .04, DK); Q('slim', 0, 1.30, .149, .40, .50);
+    B(0, .78, .13, .40, .30, .03, [.07, .07, .075]); B(-.06, .76, .148, .22, .16, .012, DK); L('green', .14, .86, .148, .03, .03, .006); B(0, .42, .142, .5, .03, .012, [.05, .14, .34]);
+    B(.44, .22, -.05, .22, .44, .22, [.06, .07, .09]); for (const [dx, dz, col, h] of [[-.05, .03, [.03, .03, .035], .78], [.04, -.04, [.36, .05, .05], .72], [.05, .05, [.3, .3, .28], .66]]) B(.44 + dx, .30 + h / 2, -.05 + dz, .025, h, .025, col, [dz * .9, 0, -dx * .9]); }   // umbrella stand
+  else { const c = [.07, .15, .11], c2 = [.05, .10, .08];      // 'old': faded green, rust along the bottom, a dying light, stickers, things left on top
+    feet(.9, .72); B(0, .17, 0, .9, .22, .72, RUST); B(0, .40, 0, .905, .26, .725, [.11, .09, .05]); B(0, 1.10, 0, .9, 1.16, .72, c); B(0, 1.76, 0, .9, .18, .72, c2);
+    B(0, 1.22, .345, .82, 1.10, .05, DK); Q('old', -.03, 1.22, .374, .70, 1.00); B(.37, 1.16, .365, .06, .90, .03, [.16, .16, .14]);
+    B(0, .50, .352, .80, .26, .04, [.06, .06, .06]); B(-.05, .46, .378, .56, .13, .02, DK);
+    B(-.34, .62, .376, .10, .07, .004, [.5, .42, .08], [0, 0, .2]); B(-.2, .66, .376, .08, .08, .004, [.40, .06, .1], [0, 0, -.3]); B(.2, .34, .376, .12, .05, .004, [.3, .3, .28], [0, 0, .1]);
+    B(-.454, .9, .1, .006, .5, .3, [.10, .08, .05]); B(.455, 1.3, -.1, .006, .34, .26, RUST);
+    B(-.18, 1.99, -.05, .44, .28, .40, [.30, .22, .12], [0, .25, 0]); B(.26, 1.92, .06, .30, .14, .36, [.05, .12, .2], [0, -.15, 0]); }
+}
+/* the detail pack's row of four (called from RUN343D for each machine; add = the pack's addStatic). Machine 0 stays the kit machine. Returns true when it built the machine itself */
+function mr2VendRow(i, M, add, vm, vtint) {
+  const P = []; const B = (cx, cy, cz, sx, sy, sz, rgb, rot) => mr2Push(P, null, cx, cy, cz, sx, sy, sz, rgb, rot), DK = [.018, .02, .024];
+  if (i === 1) { const c = [.36, .35, .31], c2 = [.20, .20, .18];                                                       // tall snack machine, cream, a wide window and a keypad column
+    B(0, .14, 0, .88, .22, .72, c2); B(0, 1.20, 0, .88, 1.90, .72, c); B(0, 2.19, 0, .90, .08, .74, c2);
+    B(-.10, 1.36, .345, .66, 1.36, .05, DK); B(.33, 1.36, .352, .16, 1.36, .04, [.10, .10, .11]); B(.33, 1.50, .376, .09, .13, .01, [.3, .3, .3]); B(.33, 1.20, .376, .10, .05, .01, DK);
+    B(-.10, .50, .352, .62, .24, .04, [.07, .07, .075]); B(-.10, .46, .376, .48, .10, .02, DK); B(0, .30, .362, .86, .03, .012, [.36, .05, .05]); }
+  else if (i === 2) { const cols = [[.38, .38, .35], [.40, .05, .05], [.46, .33, .04]];                              // a bank of capsule-toy machines, 2 across and 3 high, on a low plinth
+    B(0, .05, -.05, .88, .10, .62, [.05, .05, .055]);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) { const x = (c - .5) * .43, y = .10 + r * .555 + .27; B(x, y, -.05, .42, .54, .60, cols[(r + c) % 3]); B(x, y + .268, -.05, .43, .012, .61, DK); }
+    B(-.20, 1.80, -.12, .26, .10, .30, [.30, .22, .12], [0, .3, 0]); }
+  else if (i === 3) { for (const key in vm) add(key, vm[key].geometry, M, key === 'dark' ? [.5, .95, .8] : null, 'vend');      // the kit machine, faded, rusting from the pavement up, a notice taped to the glass, a crate beside it
+    B(0, .10, .0, .91, .20, .73, [.16, .07, .03]); B(-.30, .30, .0, .31, .22, .731, [.13, .07, .04]); B(.36, .26, .0, .19, .14, .731, [.15, .08, .03]);
+    B(-.12, 1.30, .384, .26, .34, .004, [.42, .40, .34], [0, 0, .06]); B(-.12, 1.47, .386, .08, .03, .004, [.36, .30, .08], [0, 0, .06]);
+    B(.33, 1.93, .0, .30, .16, .40, [.30, .22, .12], [0, .2, 0]); }
+  else return false;
+  for (const g of P) add('dark', g, M, [1, 1, 1], 'vend');
+  return true;
+}
+/* the lit fronts of the row in the pack's sign atlas (cells below the pack's own), and where each front quad sits: [cell, dx, y, dz, w, h, flicker mode, gain] */
+function mr2VendRowCells(g, cell, FONT) {
+  { const [x, y, w, h] = cell('mr2snack', 0, 1260, 198, 408); const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#39424a'); gr.addColorStop(1, '#1b2128'); g.fillStyle = gr; g.fillRect(x, y, w, h);
+    const pal = ['#d8a03a', '#c8262c', '#3a8a4a', '#e8e0c8', '#2a68c0', '#c85a9a'];
+    for (let r = 0; r < 6; r++) { const sy = y + 10 + r * 66; for (let c = 0; c < 4; c++) { const cx = x + 12 + c * 46; g.fillStyle = pal[(r * 5 + c * 2) % 6]; g.globalAlpha = .9; g.beginPath(); g.roundRect(cx, sy + 6, 34, 42, 3); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(cx + 4, sy + 12, 26, 8); g.globalAlpha = 1;
+        g.strokeStyle = '#8a929a'; g.lineWidth = 2; g.beginPath(); g.arc(cx + 17, sy + 52, 7, 0, 6.3); g.stroke(); } g.fillStyle = '#5a646e'; g.fillRect(x, sy + 60, w, 3); } }
+  { const [x, y, w, h] = cell('mr2gacha', 210, 1260, 258, 500); g.fillStyle = '#06070a'; g.fillRect(x, y, w, h); const body = ['#9a968a', '#8a1c1c', '#a8801a'], balls = ['#e8463c', '#3a78d8', '#f0c030', '#48b868', '#e070b0', '#f4f1e6'];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) { const ux = x + c * 129, uy = y + (2 - r) * 166, k = (r + c) % 3; g.fillStyle = body[k]; g.globalAlpha = .55; g.fillRect(ux + 3, uy + 3, 123, 160); g.globalAlpha = 1;
+      g.fillStyle = '#dfe9ee'; g.beginPath(); g.roundRect(ux + 12, uy + 10, 105, 84, 8); g.fill(); for (let b = 0; b < 14; b++) { g.fillStyle = balls[(b * 5 + r * 3 + c) % 6]; g.beginPath(); g.arc(ux + 24 + (b % 5) * 20 + (b > 9 ? 8 : 0), uy + 80 - Math.floor(b / 5) * 19, 10, 0, 6.3); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(ux + 21 + (b % 5) * 20 + (b > 9 ? 8 : 0), uy + 77 - Math.floor(b / 5) * 19, 3, 0, 6.3); g.fill(); }
+      g.fillStyle = '#15171b'; g.beginPath(); g.arc(ux + 40, uy + 128, 20, 0, 6.3); g.fill(); g.fillStyle = '#c9ced4'; g.fillRect(ux + 36, uy + 112, 8, 32); g.fillStyle = '#0c0d10'; g.beginPath(); g.roundRect(ux + 74, uy + 112, 40, 34, 5); g.fill();
+      g.fillStyle = '#ffd24a'; g.font = '800 15px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('¥' + [200, 300, 400][k], ux + 94, uy + 102); } }
+  { const [x, y, w, h] = cell('mr2old', 480, 1260, 168, 364); g.fillStyle = '#080a0e'; g.fillRect(x, y, w, h); g.fillStyle = '#20281e'; g.fillRect(x + 8, y + 12, w - 16, 262); const pal = ['#8a3a34', '#3a5a80', '#9a8438', '#3c6a4c'];
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) { if ((r * 3 + c) % 5 === 0) continue; g.fillStyle = pal[(r + c * 3) % 4]; g.globalAlpha = c < 2 ? .28 : .8; g.beginPath(); g.roundRect(x + 18 + c * 36, y + 24 + r * 51, 20, 34, 4); g.fill(); g.globalAlpha = 1; g.fillStyle = '#3c3a2c'; g.fillRect(x + 8, y + 62 + r * 51, w - 16, 3); }
+    g.fillStyle = '#0b0e13'; g.fillRect(x + 8, y + 282, w - 16, 74); g.fillStyle = '#7a2a1c'; g.fillRect(x + 14, y + 290, 70, 22); }
+}
+const MR2_ROW_QUAD = [null, ['mr2snack', -.10, 1.36, .378, .60, 1.28, 2, .62], ['mr2gacha', 0, .945, .258, .86, 1.67, 0, .70], ['mr2old', -.10, 1.04, .378, .60, 1.30, 1, .40]];
+/* the single machines, the cushions and the fire escapes: built once the street detail pack exists (it parks the machines inside its own footprints) */
+function runMr2Street() {
+  const T = THREE, R = MR2S.report, P = [], G = []; let body = null, front = null;
+  scene.traverse(o => { if (o.isInstancedMesh && o.name === 'vending171-body') body = o; else if (o.isInstancedMesh && o.name === 'vending144-front') front = o; });
+  world.updateMatrixWorld(true); const winv = world.matrixWorld.clone().invert();
+  const KIND = { 0: 'old', 2: 'drink', 4: 'hot', 5: 'slim', 6: 'tall' }, zero = new T.Matrix4().makeScale(0, 0, 0), m4 = new T.Matrix4();
+  R.vend = { made: [], phone: PHONE352 };
+  if (body && front) { body.updateWorldMatrix(true, false); let left = 0;
+    if (PHONE352) {      // phone tier: the same two draws; a colour and a size per machine
+      const COL = { old: [.07, .15, .11, 1, 1], drink: [.42, .04, .05, 1, 1.06], hot: [.50, .30, .03, 1.2, .86], slim: [.40, .40, .37, .64, .95], tall: [.035, .10, .30, .87, 1.17] }, c = new T.Color();
+      body.material.color.setRGB(1, 1, 1);
+      for (let j = 0; j < body.count; j++) { const k = KIND[j], q = COL[k]; body.getMatrixAt(j, m4); if (!q || m4.elements[13] < -100) { body.setColorAt(j, c.setRGB(.012, .013, .017)); continue; }
+        body.setColorAt(j, c.setRGB(q[0], q[1], q[2])); const s = new T.Matrix4().makeScale(q[3], q[4], 1); body.setMatrixAt(j, m4.clone().multiply(s)); front.getMatrixAt(j * 3, m4); front.setMatrixAt(j * 3, m4.clone().multiply(s)); R.vend.made.push(k); }
+      body.instanceMatrix.needsUpdate = true; front.instanceMatrix.needsUpdate = true; if (body.instanceColor) body.instanceColor.needsUpdate = true; body.material.needsUpdate = true;
+    } else {
+      for (let j = 0; j < body.count; j++) { body.getMatrixAt(j, m4); const k = KIND[j]; if (m4.elements[13] < -100 || !k) { if (m4.elements[13] > -100) left++; continue; }
+        const X = new T.Matrix4().multiplyMatrices(winv, new T.Matrix4().multiplyMatrices(body.matrixWorld, m4)); mr2Machine(k, X, P, G); body.setMatrixAt(j, zero); front.setMatrixAt(j * 3, zero); R.vend.made.push(k); }
+      body.instanceMatrix.needsUpdate = true; front.instanceMatrix.needsUpdate = true; if (!left) { body.visible = false; front.visible = false; }
+    }
+  } else R.vend.skip = 'old machines not found';
+  if (!PHONE352 && MR1S.kuro.mode === 'cluster') {      // a straw mat and a cushion under each of the two third-floor figures: the floor they sit on is seen
+    for (const [k, col] of [[8, [.05, .08, .22]], [9, [.34, .07, .06]]]) { const s = MR2_KURO_SEATS[k], q = MR2S.seat && MR2S.seat[k] ? MR2S.seat[k] : s, a = q[2] * Math.PI / 180, fx = Math.cos(a), fz = Math.sin(a), y = 6.62, rot = [0, -a, 0];
+      const at = (fw, lat) => [q[0] + fx * fw - fz * lat, q[1] + fz * fw + fx * lat];
+      let c = at(.10, 0); mr2Push(P, winv, c[0], y + .012, c[1], .82, .024, .70, [.30, .26, .15], rot); mr2Push(P, winv, c[0], y + .010, c[1], .86, .020, .74, [.05, .07, .05], rot);      // mat with a dark cloth edge
+      c = at(-.06, 0); mr2Push(P, winv, c[0], y + .055, c[1], .44, .07, .46, col, rot);
+      if (k === 9) { c = at(.16, .36); mr2Push(P, winv, c[0], y + .035, c[1], .20, .02, .15, [.12, .025, .02], rot); c = at(.18, .34); mr2Push(P, winv, c[0], y + .075, c[1], .055, .06, .055, [.42, .42, .38], rot); c = at(.12, .40); mr2Push(P, winv, c[0], y + .08, c[1], .07, .07, .07, [.16, .10, .05], rot); }      // tray, cup, small pot
+      else { c = at(.05, -.37); mr2Push(P, winv, c[0], y + .15, c[1], .12, .26, .28, [.30, .24, .13], rot); c = at(.05, -.37); mr2Push(P, winv, c[0], y + .30, c[1], .02, .06, .16, [.08, .06, .04], rot); } }      // a tote bag
+  }
+  try { runMr2Fire(P, G, winv); } catch (e) { console.error('[mr2 fire] failed', e); MR2S.errors.push('fire ' + (e && e.message)); }
+  if (PHONE352 || !P.length) return;
+  const env = typeof ENV_NIGHT !== 'undefined' ? ENV_NIGHT : null, grp = new T.Group(); grp.name = 'mr2';
+  const mk = (list, mat, name, cast) => { if (!list.length) return null; const g = mergeGeometries(list, false); g.computeBoundingSphere(); const m = new T.Mesh(g, mat); m.name = name; m.castShadow = cast; m.receiveShadow = cast; m.userData.excludeBatching = true; m.userData.excludeFit = true; m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m); R[name] = g.index.count / 3; return m; };
+  mk(P, mr2Weather(new T.MeshStandardMaterial({ name: 'mr2-paint', vertexColors: true, roughness: .8, metalness: .04, envMap: env, envMapIntensity: .3 }), .35, .10, 'paint'), 'mr2-paint', true);
+  if (G.length) { for (const g of G) { g.deleteAttribute('normal'); } mk(G, new T.MeshBasicMaterial({ name: 'mr2-glow', map: mr2VendAtlas(), color: new T.Color(MR2S.glow, MR2S.glow, MR2S.glow), toneMapped: false }), 'mr2-glow', false); }
+  if (body) grp.layers.mask = body.layers.mask; grp.traverse(o => { if (body) o.layers.mask = body.layers.mask; });
+  world.add(grp); grp.updateMatrixWorld(true);
+}
+/* ---------------------------------------------------------------- (3) back-wall fire escapes: five builds of one kit */
+const MR2_FIRE = [      // per instance: mirror, drop ladder ('keep' | 'up' | 'off'), paint, rust, share of rusted bars, lamp, sign, extras
+  { mir: false, lad: 'keep', paint: [.06, .17, .12], rust: [.22, .11, .05], rk: .10, lamp: true, sign: true, ex: ['link', 'plants', 'towels'] },
+  { mir: true, lad: 'up', paint: [.36, .055, .05], rust: [.24, .10, .05], rk: .16, lamp: true, sign: false, ex: ['lantern', 'towels', 'plant1'] },
+  { mir: true, lad: 'off', paint: [.20, .32, .31], rust: [.20, .12, .07], rk: .06, lamp: true, sign: true, ex: ['bulbs', 'plants', 'crate'] },
+  { mir: false, lad: 'keep', paint: [.10, .11, .15], rust: [.30, .13, .06], rk: .26, lamp: false, sign: false, ex: ['crate'] },
+  { mir: false, lad: 'off', paint: [.06, .17, .12], rust: [.22, .11, .05], rk: .12, lamp: false, sign: false, ex: ['chair', 'plant1'] }];
+function runMr2Fire(P, G, winv) {
+  const T = THREE, R = MR2S.report.fire = { made: 0 }, old = {}; scene.traverse(o => { if (o.isInstancedMesh && o.name === 'greeble170-fireescape') old[o.material.name] = o; });
+  const mM = old['g164-metal'], mR = old['g164-rust'], mL = old['g164-light'], mS = old['g164-sign']; if (!mM || !mR || mM.count !== MR2_FIRE.length) { R.skip = 'kit not as expected'; return; }
+  const m4 = new T.Matrix4(), col = new T.Color();
+  if (PHONE352) {      // phone tier: the same four draws, a paint colour per escape
+    for (const [o, key] of [[mM, 'paint'], [mR, 'rust']]) { o.material = o.material.clone(); o.material.color.setRGB(1, 1, 1); for (let i = 0; i < o.count; i++) { const c = MR2_FIRE[i][key]; o.setColorAt(i, col.setRGB(c[0], c[1], c[2])); } o.instanceColor.needsUpdate = true; }
+    R.made = mM.count; R.phone = true; return;
+  }
+  // which triangles are the drop ladder: its two long rails (they run from the bottom of the kit to the hand grips), its rungs, and the two rusted hooks
+  const ladder = (a, b, c, rust) => { const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
+    if (rust) return z0 > .94 && y0 > -.91 && y1 < -.74 && x0 > -1.35 && x1 < -.85;
+    if (z0 < .945 || z1 > .995) return false;
+    const rail = (x0 > -1.335 && x1 < -1.285) || (x0 > -.915 && x1 < -.865); if (rail && (y1 - y0 > 3 || (y1 - y0 < .001 && (y0 < -3.09 || Math.abs(y1 - .25) < .006)))) return true;
+    return x0 > -1.315 && x1 < -.885 && z1 < .985 && y1 - y0 < .035 && y1 < .12; };
+  const hash = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
+  const parts = { metal: [], rust: [], light: [], sign: [] }, A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3();
+  const build = (o, key, i) => { const F = MR2_FIRE[i], src = o.geometry, sp = src.attributes.position, sn = src.attributes.normal, ix = src.index ? src.index.array : null, nt = (ix ? ix.length : sp.count) / 3;
+    const pos = [], nor = [], colr = [], uvs = [], su = src.attributes.uv || null; o.getMatrixAt(i, m4); const X = new T.Matrix4().multiplyMatrices(winv, new T.Matrix4().multiplyMatrices(o.matrixWorld, m4)), N = new T.Matrix3().getNormalMatrix(X);
+    for (let t = 0; t < nt; t++) { const ia = ix ? ix[t * 3] : t * 3, ib = ix ? ix[t * 3 + 1] : t * 3 + 1, ic = ix ? ix[t * 3 + 2] : t * 3 + 2; A.fromBufferAttribute(sp, ia); B.fromBufferAttribute(sp, ib); C.fromBufferAttribute(sp, ic); let dy = 0;
+      if ((key === 'metal' || key === 'rust') && F.lad !== 'keep' && ladder(A, B, C, key === 'rust')) { if (F.lad === 'off') continue; dy = 1.2; }
+      const order = F.mir ? [ia, ic, ib] : [ia, ib, ic];
+      for (const q of order) { A.fromBufferAttribute(sp, q); B.fromBufferAttribute(sn, q); let c = F.rust, k = 1;
+        if (key === 'metal') { const h = hash(Math.round(A.x * 50), Math.round(A.y * 50) + i * 31, Math.round(A.z * 50)), low = A.y < -2.2 ? .25 : 0; if (h < F.rk + low) k = .75 + h; else { c = F.paint; k = (.80 + .40 * hash(h, i, 3)) * MR2S.fk; } }
+        if (su) uvs.push(su.getX(q), su.getY(q));
+        if (F.mir) { A.x = -A.x; B.x = -B.x; } A.y += dy; A.applyMatrix4(X); B.applyMatrix3(N).normalize(); pos.push(A.x, A.y, A.z); nor.push(B.x, B.y, B.z); colr.push(c[0] * k, c[1] * k, c[2] * k); } }
+    if (!pos.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); if (su) g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); if (key === 'metal' || key === 'rust') g.setAttribute('color', new T.Float32BufferAttribute(colr, 3)); parts[key].push(g); };
+  for (let i = 0; i < mM.count; i++) { const F = MR2_FIRE[i]; build(mM, 'metal', i); build(mR, 'rust', i); if (mL && F.lamp) build(mL, 'light', i); if (mS && F.sign) build(mS, 'sign', i);
+    // what people keep on the landings, in the kit's own frame (x across, y up, z out from the wall; the lower landing's deck is at y -.70, the upper one's at y 1.70 over x -1.5 .. -.45)
+    mM.getMatrixAt(i, m4); const X = new T.Matrix4().multiplyMatrices(winv, new T.Matrix4().multiplyMatrices(mM.matrixWorld, m4));
+    const fx = F.mir ? -1 : 1, Bx = (cx, cy, cz, sx, sy, sz, rgb, rot) => mr2Push(P, X, cx * fx, cy, cz, sx, sy, sz, rgb, rot ? [rot[0], rot[1] * fx, rot[2] * fx] : null), Lx = (cell, cx, cy, cz, sx, sy, sz) => mr2GlowBox(G, X, MR2_CELL[cell], cx * fx, cy, cz, sx, sy, sz, MR2_AT);
+    const pot = (x, z, h, leaf) => { Bx(x, -.70 + .09, z, .20, .18, .20, [.26, .11, .06]); Bx(x, -.70 + .18 + h / 2, z, .14, h, .14, leaf, [0, .6, 0]); Bx(x + .05, -.70 + .18 + h * .8, z - .03, .24, h * .45, .10, [leaf[0] * .8, leaf[1] * 1.25, leaf[2] * .8], [0, -.4, .25]); Bx(x - .04, -.70 + .18 + h * .6, z + .04, .10, h * .5, .24, [leaf[0] * 1.2, leaf[1] * 1.1, leaf[2]], [.3, .5, 0]); Bx(x, -.70 + .18 + h, z, .12, .10, .12, [leaf[0] * 1.3, leaf[1] * 1.4, leaf[2] * 1.2], [.4, .2, .4]); };
+    for (const e of F.ex) {
+      if (e === 'link') { for (const lx of [-1.42, -.98]) Bx(lx, 6.0, .17, .04, 5.8, .04, F.paint); for (let r = 0; r < 21; r++) Bx(-1.2, 3.24 + r * .27, .17, .44, .025, .025, F.paint); for (const ly of [4.4, 6.0, 7.6]) for (const lx of [-1.42, -.98]) Bx(lx, ly, .09, .03, .03, .16, F.rust); }
+      else if (e === 'plants') { pot(.2, .22, .34, [.05, .16, .05]); pot(.62, .2, .22, [.07, .2, .06]); pot(-1.25, .25, .46, [.04, .13, .06]); }
+      else if (e === 'plant1') { pot(1.2, .22, .3, [.06, .18, .05]); }
+      else if (e === 'towels') { const cs = [[.42, .40, .36], [.36, .05, .06], [.05, .12, .30], [.40, .30, .06]]; for (let k = 0; k < 3; k++) { const x = -1.3 + k * .3; Bx(x, .06, 1.012, .24, .40 + (k % 2) * .08, .02, cs[(k + i) % 4]); Bx(x, .262, .98, .24, .02, .08, cs[(k + i) % 4]); } }
+      else if (e === 'crate') { Bx(.3, -.70 + .17, .28, .5, .34, .36, [.22, .16, .09]); Bx(.36, -.70 + .44, .26, .34, .2, .3, [.06, .1, .16], [0, .3, 0]); }
+      else if (e === 'chair') { Bx(.5, -.70 + .42, .14, .42, .84, .05, [.36, .05, .05], [-.12, 0, 0]); Bx(.5, -.70 + .42, .19, .38, .8, .03, [.05, .05, .055], [-.12, 0, 0]); }
+      else if (e === 'lantern') { Bx(-.9, .28 - .13, 1.06, .012, .22, .012, [.03, .03, .03]); Lx('red', -.9, -.10, 1.06, .2, .26, .2); Bx(-.9, .045, 1.06, .12, .03, .12, [.03, .03, .03]); Bx(-.9, -.245, 1.06, .12, .03, .12, [.03, .03, .03]); }
+      else if (e === 'bulbs') { for (let k = 0; k < 9; k++) { const x = -1.4 + k * .36; Lx('warm', x, .20 - .06 * Math.sin((k % 3) * 1.57), 1.03, .06, .06, .06); } Bx(0, .23, 1.03, 2.9, .01, .01, [.02, .02, .02]); }
+    } R.made++; }
+  const grp = new T.Group(); grp.name = 'mr2-fire';
+  for (const [key, o] of [['metal', mM], ['rust', mR], ['light', mL], ['sign', mS]]) { if (!o) continue; o.visible = false; if (!parts[key].length) continue; const g = mergeGeometries(parts[key], false); g.computeBoundingSphere();
+    let mat = o.material; if (key === 'metal' || key === 'rust') { const src = o.material, k0 = src.customProgramCacheKey ? src.customProgramCacheKey() : ''; mat = src.clone(); mat.onBeforeCompile = src.onBeforeCompile; mat.name = src.name + '-mr2'; mat.color.setRGB(1, 1, 1); mat.vertexColors = true; if (key === 'metal') { mat.roughness = .72; mat.metalness = .3; } mr2Weather(mat, key === 'metal' ? .5 : .2, key === 'metal' ? .42 : .25, 'fe-' + key, k0); }
+    const m = new T.Mesh(g, mat); m.name = 'mr2-fe-' + key; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.userData.excludeBatching = true; m.userData.excludeFit = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.layers.mask = o.layers.mask; grp.add(m); R[key] = g.attributes.position.count / 3; }
+  world.add(grp); grp.updateMatrixWorld(true);
+}
+/* RUN375M_MODELROUND2_END */
 /* RUN374M_MODELROUND1_BEGIN: model round 1 (1 Dec 2026, with the fix round after gate round 1). Three models stop reading as copies; ?mr1=0 gives the page as it was before the round.
    (1) KURO shop figures: the 13 figures built from one figure function (one head, one pair of hands) become 13 different people. Desktop: one people324 cluster (eight bodies,
        13 palettes, sizes and poses: talking, working, phone, hand on chin, leaning back, standing), posed on the visual clock like the terrace people; their trims do not glow; the five old figure meshes are hidden.
@@ -20277,7 +20553,8 @@ async function runMr1Kuro() {
       if (anim === 'stand2') { f.mode = i === 6 ? 'drink' : 'phone'; f.pos = [x, y0, i === 6 ? 19.76 : 19.72]; f.yaw += i === 6 ? -.35 : .5; }
       f.pal = { skin: L[0], hair: L[1], top: L[2], sheen: L[2].map(q => q * .9), bottom: L[3], accent: L[4], shoe: i % 2 ? [.05, .05, .05] : [.6, .6, .62], trim: L[4].map(q => q * .8), visor: [.10, .10, .12], gear: [.04, .04, .05], screen: [.55, .8, 1.0], ember: [1.0, .35, .08], drink: [.5, .28, .12] };
       return f; });
-    const c = P.cluster('kuro', figs, { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
+    if (MR2) { mr2KuroAnims(A, P); mr2KuroSeats(figs); }   /* RUN375M */
+    const c = P.cluster('kuro', figs, MR2 ? { rim: 0xffc890, rimK: .03, fill: 0, env: .14, shadow: false, mr2: true } : { rim: 0xffb070, rimK: .14, fill: .15, shadow: false });   // behind glass under a ceiling: no shadow pass for these 13 (it would double their triangles)
     for (let i = 0; i < figs.length; i++) { const o = i * (16 * 4 + 13) * 4 + 16 * 16; for (const q of ['trim', 'visor', 'drink']) c.data[o + P.RN[q] * 4 + 3] = 0; } c.tex.needsUpdate = true;   // painted figures: piping, glasses and cups do not glow (the phone screens still do)
     api.root.updateWorldMatrix(true, false); for (const m of [c.mesh, c.meshLo]) { if (!m) continue; m.layers.set(1); api.root.add(m); m.updateMatrixWorld(true); }
     api.clusters.push(c); c.setLod(camera.zoom >= 4.6 && !(typeof CFG !== 'undefined' && CFG.quality === 'low'));
@@ -20302,6 +20579,7 @@ async function runMr1Kuro() {
       col[i * 3] = r; col[i * 3 + 1] = gg; col[i * 3 + 2] = bb; }
     g.setAttribute('color', new T.BufferAttribute(col, 3)); pos.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere(); o.material.vertexColors = true; o.material.needsUpdate = true; n += pos.count; }
   K.mode = 'tint'; K.verts = n;
+  if (MR2) mr2KuroPhone(old);   /* RUN375M */
 }
 if (MR1) { try { await runMr1Kuro(); } catch (e) { console.error('[mr1 kuro] failed', e); MR1S.errors.push('kuro ' + (e && e.message)); for (const o of MR1S.kuroOld) o.visible = true; } }
 /* RUN374M_MODELROUND1_END */
@@ -22222,6 +22500,7 @@ async function run343dDetail() {
     const base = siteM('vend', pl.p, pl.n);                                           // kit -> world, kit x includes the site offset
     (pl.machines || []).forEach((mx, i) => {
       const M = base.clone().multiply(new T.Matrix4().makeTranslation(OFFS.vend + mx[0], 0, mx[1]));     // the machine geometry is authored about its own origin (node offset ignored)
+      if (MR2 && !PHONE352 && mr2VendRow(i, M, addStatic, vm, vtint)) return;   /* RUN375M: machines 2 to 4 of the row are their own machines */
       for (const key in vm) addStatic(key, vm[key].geometry, M, key === 'dark' ? vtint[i % vtint.length] : null, 'vend');
     });
   }
@@ -22315,6 +22594,7 @@ async function run343dDetail() {
   g.shadowBlur = 0;
   const tex = new T.CanvasTexture(cvs); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8; tex.flipY = false;
   const uvr = id => { const c = CELL[id]; return [c[0] / AT, c[1] / AH, (c[0] + c[2]) / AT, (c[1] + c[3]) / AH]; };
+  if (MR2 && !PHONE352) mr2VendRowCells(g, cell, FONT);   /* RUN375M: the lit fronts of the row's own machines */
   // sign quads (site-local rect -> world); every quad: centre (kit-local, relative to the site origin), size, cell, sway, flicker mode
   const sp = [], sn = [], su = [], sl = [], sf = [], si = [];
   const quad = (site, pl, id, cx, cy, cz, w, h, sway, mode, ph, gain, nzOff = 0) => {
@@ -22334,7 +22614,8 @@ async function run343dDetail() {
   }
   const pc = place('clinic'); if (pc) quad('clinic', pc, 'clinicSign', 0, 3.02, 1.09, 2.4, .5, 0, 1, 2.7, 1.9);
   const pg = place('gate'); if (pg) { quad('gate', pg, 'gateSign', 0, 3.8, .965, 3.4, .42, 0, 1, 5.1, 1.7); quad('gate', pg, 'gateAccess', 1.88, 1.62, .968, .9, .22, 0, 0, 0, 1.3); }
-  const pv = place('vend'); if (pv) { quad('vend', pv, 'vendHead', 0, 2.53, .962, 4.0, .19, 0, 0, 0, 1.15); (pv.machines || []).forEach((mx, i) => quad('vend', pv, 'vend' + (i % 4), mx[0] - .10, 1.04, mx[1] + .378, .60, 1.30, 0, 2, i * 2.31 + .7, 0.62)); }
+  const pv = place('vend'); if (pv) { quad('vend', pv, 'vendHead', 0, 2.53, .962, 4.0, .19, 0, 0, 0, 1.15); (pv.machines || []).forEach((mx, i) => { const q = MR2 && !PHONE352 ? MR2_ROW_QUAD[i] : null;   /* RUN375M */
+      if (q) quad('vend', pv, q[0], mx[0] + q[1], q[2], mx[1] + q[3], q[4], q[5], 0, q[6], i * 2.31 + .7, q[7]); else quad('vend', pv, 'vend' + (i % 4), mx[0] - .10, 1.04, mx[1] + .378, .60, 1.30, 0, 2, i * 2.31 + .7, 0.62); }); }
   const px = place('xfmr'); if (px) quad('xfmr', px, 'danger', .5, 1.45, .945, .24, .18, 0, 0, 0, 1.4);
   let signMesh = null;
   if (sp.length) {
@@ -22505,6 +22786,7 @@ async function run343dDetail() {
 
 if(!CFG.useGLB) { try { window.__RUN343D_P = run343dDetail().then(r => { window.__RUN343D__ = r; return r; }).catch(e => { console.error('[detail343] failed', e); window.__RUN343D__ = { error: String(e) }; }); await window.__RUN343D_P; } catch(e) { console.error('[detail343] failed', e); window.__RUN343D__ = { error: String(e) }; } }
 /* RUN343D_DETAIL_END */
+if (MR2) { try { runMr2Street(); } catch (e) { console.error('[mr2 street] failed', e); MR2S.errors.push('street ' + (e && e.message)); } }   /* RUN375M_MODELROUND2: single vending machines, floor cushions, fire escapes */
 /* RUN350S_SURROUND_BEGIN: the surrounding area around the plinth, four leftovers of the Run349W review (visual only, no sim state, sim hashes unchanged):
    (1) FLOATING PYLON GLOW POOLS: the amber pools of the Run332G / Run338T tube piers (tube332-floorglow, ten additive 18 m quads on the display floor level) all lie outside the
        fade of the floor mirror (it ends 36 m beyond the plinth edge), so they were glow discs hanging in the void. Each pier now stands on a low dark footing slab (round, 0.5 m, own
