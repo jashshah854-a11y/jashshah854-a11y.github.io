@@ -434,7 +434,7 @@ function stampCanvas() {
 
 /* ---------------------------------------------------------------- scene */
 export async function createViz({ reduced }) {
-  try { await Promise.race([document.fonts.load('italic 700 40px "PT Serif"'), document.fonts.load('34px "PT Mono"'), new Promise(r => setTimeout(r, 2500))]); await new Promise(r => setTimeout(r, 30)); } catch (e) { /* fonts optional */ }
+  try { await Promise.race([Promise.all([document.fonts.load('italic 700 40px "PT Serif"'), document.fonts.load('34px "PT Mono"')]), new Promise(r => setTimeout(r, 2500))]); await new Promise(r => setTimeout(r, 30)); } catch (e) { /* fonts optional */ }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);

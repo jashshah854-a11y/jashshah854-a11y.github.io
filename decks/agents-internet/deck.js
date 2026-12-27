@@ -100,8 +100,8 @@ function tween(dur, fn, ease = eIO, bound = true) {
   const tok = run.tok;
   const p = new Promise((res, rej) => {
     if (bound && tok !== run.tok) { rej(CANCEL); return; }
-    if (RM || dur <= 0) { fn(1); res(); return; }
-    tws.push({ t: 0, dur, fn, ease, res, rej, tok, bound });
+    if (dur <= 0) { fn(1); res(); return; }
+    tws.push({ t: 0, dur: RM ? 0 : dur, fn, ease, res, rej, tok, bound });
   });
   p.catch(() => {});
   return p;
@@ -114,7 +114,7 @@ function stepTweens(dt) {
     const w = tws[i];
     if (w.bound && w.tok !== run.tok) { tws.splice(i, 1); w.rej(CANCEL); continue; }
     w.t += dt;
-    const k = clamp(w.t / w.dur);
+    const k = w.dur > 0 ? clamp(w.t / w.dur) : 1;
     w.fn(w.ease(k));
     if (k >= 1) { tws.splice(i, 1); w.res(); }
   }
@@ -374,12 +374,12 @@ const beltTexture = (() => {
     g.fillStyle = '#4a4b50'; for (let i = 0; i < 4; i++) g.fillRect(i * 32 + 4, 4, 14, h - 8);
     g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3);
   });
-  t.wrapping = THREE.RepeatWrapping;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 })();
 function makeBelt(len, wid, parent, x, y, z, vertical = false) {
   const t = beltTexture.clone(); t.needsUpdate = true;
-  t.wrapping = THREE.RepeatWrapping; t.repeat.set(len / .5, 1);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(len / .5, 1);
   const top = new THREE.MeshStandardMaterial({ map: t, roughness: .8 });
   const b = new THREE.Mesh(new THREE.BoxGeometry(len, .12, wid), [M.ink, M.ink, top, M.ink, M.ink, M.ink]);
   b.position.set(x, y - .06, z); b.castShadow = true; b.receiveShadow = true;
@@ -1076,6 +1076,7 @@ const runLattice = safe(async () => {
     let inD = new V(1, 0, 0);
     { const o = node.nb[(idx) % node.nb.length]; inD = new V(node.x - o.x, 0, node.z - o.z).normalize(); prev = o; }
     p.position.set(node.x - inD.x * 1.03 * LS, .1, node.z - inD.z * 1.03 * LS); p.scale.setScalar(.01);
+    if (RM) { p.scale.setScalar(LS); return; }
     await T(.35, k => p.scale.setScalar(Math.max(.01, k) * LS), eO);
     while (true) {
       while (node.busy) await W(.15);
@@ -1092,7 +1093,7 @@ const runLattice = safe(async () => {
     }
   };
   const guarded = safe(spawn);
-  for (let i = 0; i < 9; i++) { walkers.push(guarded(i)); await W(.55); }
+  for (let i = 0; i < 9; i++) { walkers.push(guarded(i)); if (!RM) await W(.55); }
   await Promise.all(walkers);
 });
 
@@ -1177,8 +1178,10 @@ const runS10 = safe(async () => {
       await pass(p, 0, 1, -1, -6.0);
       await intake(p, -1, 1);
       await printReceipt(printerA, ['05 RECEIVED', 'order accepted', 'by    my agent', 'decided by  me'], 'MINE');
+      if (RM) return;
       await W(.9); printerA.paper.visible = false;
     } else {
+      if (RM) return;
       await W(.9);
       say('Their agent decides', 'The parcel sits at your door, so someone else\'s agent sends it elsewhere.');
       await slideTo(p, waitX(1, 1), 1);
@@ -1275,8 +1278,11 @@ act.addEventListener('click', onAct);
 $('#nb-next').addEventListener('click', next);
 $('#nb-prev').addEventListener('click', prevSlide);
 addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (e.target.closest && e.target.closest('#src') && e.key !== 'Escape') return;
   if (e.key === 'Escape') { closeSrc(); return; }
+  if (e.target.closest && e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')) return;
+  if (e.key === ' ' && e.target.closest && e.target.closest('button,a,[role="button"]')) return;
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); next(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); prevSlide(); }
   else if (e.key === 'PageDown') { e.preventDefault(); goto(cur + 1); }
@@ -1300,6 +1306,7 @@ $$('.chip').forEach(c => c.addEventListener('click', () => selectTier(+c.dataset
 
 // sources
 const srcPanel = $('#src');
+let srcFocus = null;
 (function buildSources() {
   const ol = $('#srclist');
   SOURCES.forEach((s, i) => {
@@ -1309,12 +1316,19 @@ const srcPanel = $('#src');
   });
 })();
 function openSrc(n) {
+  if (!srcPanel.classList.contains('on')) srcFocus = document.activeElement;
+  srcPanel.inert = false; srcPanel.setAttribute('aria-hidden', 'false');
   srcPanel.classList.add('on');
   $$('#srclist li').forEach(l => l.classList.remove('hl'));
   if (n) { const li = $('#src-' + n); if (li) { li.classList.add('hl'); li.scrollIntoView({ block: 'center' }); } }
   $('#src-x').focus();
 }
-function closeSrc() { srcPanel.classList.remove('on'); }
+function closeSrc() {
+  if (!srcPanel.classList.contains('on')) return;
+  srcPanel.classList.remove('on');
+  (srcFocus && srcFocus.isConnected ? srcFocus : $('#nb-src')).focus();
+  srcPanel.inert = true; srcPanel.setAttribute('aria-hidden', 'true');
+}
 $('#nb-src').addEventListener('click', () => openSrc());
 $('#src-x').addEventListener('click', closeSrc);
 document.addEventListener('click', e => {
