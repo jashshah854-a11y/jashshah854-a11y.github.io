@@ -674,7 +674,7 @@ function buildMachine(renderer){
   setPause(false);$('push').classList.remove('bump');void $('push').offsetWidth;$('push').classList.add('bump');
   say('A little energy from you. Every part responds.');updateUI();
  }
- function setInspect(on){inspection=on;$('inspect').setAttribute('aria-pressed',String(on));document.body.classList.toggle('inspecting',on);if(!on){selected='';($('partDetail').inert=true,$('partDetail').classList.remove('show'));}}
+ function setInspect(on){inspection=on;$('inspect').setAttribute('aria-pressed',String(on));document.body.classList.toggle('inspecting',on);if(!on){for(const name of Object.keys(anchors))$('label-'+name).style.removeProperty('visibility');selected='';($('partDetail').inert=true,$('partDetail').classList.remove('show'));}}
  function choosePart(name){selected=selected===name?'':name;let descriptions={
   flywheel:['01 · Flywheel','Stores the initial motion. Its shaft also turns the crank.'],
   counterwheel:['02 · Counterwheel','Half the tooth count. Twice the speed. The opposite direction.'],
