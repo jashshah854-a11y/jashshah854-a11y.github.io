@@ -100,6 +100,7 @@ function applyLayout() {
     slides.forEach(s => s.classList.add('on'));
     observeReader();
   } else {
+    if (io) { io.disconnect(); io = null; }
     slides.forEach((s, i) => s.classList.toggle('on', i === cur));
     drawDesk();
   }
@@ -251,12 +252,14 @@ let io = null;
 function observeReader() {
   if (io) io.disconnect();
   const ratios = new Map();
-  io = new IntersectionObserver(entries => {
+  const observer = new IntersectionObserver(entries => {
+    if (!reader || io !== observer) return;
     entries.forEach(en => ratios.set(slides.indexOf(en.target), en.intersectionRatio));
     let best = -1, br = 0;
     ratios.forEach((r, i) => { if (r > br) { br = r; best = i; } });
     if (best >= 0 && best !== cur) { cur = best; step = stepOf[best]; history.replaceState(null, '', '#' + (best + 1)); syncUI(); syncViz(); }
   }, { threshold: [0, .15, .3, .5, .7, 1] });
+  io = observer;
   slides.forEach(s => io.observe(s));
 }
 
