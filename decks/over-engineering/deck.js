@@ -212,6 +212,7 @@ function ask(id) {
   el.innerHTML = '';
   const s = document.createElement('span'); s.textContent = p.name + '. ';
   el.append(s, document.createTextNode(p.verdict));
+  if (!rig) { renderChips({ ids: PARTS.map((_, i) => i) }); return; }
   const st = rig.state();
   if (!p.keep && st.ids.includes(id)) rig.chuckId(id);
   else rig.highlightStage(id);
@@ -313,6 +314,7 @@ function go(i, opts = {}) {
   const slot = $('.slot', slides[i]);
   if (slot) { slot.appendChild(vis); } else { park.appendChild(vis); }
   const h = H[i];
+  if (i === 3 && !rig) renderChips({ ids: PARTS.map((_, k) => k) });
   if (rig) {
     if (h) { rig.setView(h.view); rig.setActive(true); if (prev !== i || opts.force) { cache.clear(); h.enter(); } }
     else { rig.setView(null); rig.setActive(false); }

@@ -428,6 +428,7 @@ function build3D() {
       tkn.f = tkn.c.slice(); tkn.t = tgt; tkn.t0 = instant || REDUCED ? -9 : now; tkn.dl = alive ? 0 : (i % 40) * .012; tkn.du = .9;
     }
     unitLive = ds.kind === 'hz' ? live : live[0] + live[1];
+    unitDirty = true;
   }
   let unitLive = 0;
   function writeTokens() {
@@ -446,7 +447,8 @@ function build3D() {
       const e = easeIO(k); for (let j = 0; j < 7; j++) t.c[j] = t.f[j] + (t.t[j] - t.f[j]) * e;
       if (k > 0 && k < 1 && t.t[3] < 1) t.c[1] = Math.sin(k * Math.PI) * .9; else if (k > 0 && k < 1) t.c[1] = 0;
     }
-    if (busy || unitDirty) { writeTokens(); unitDirty = false; }
+    if (busy || unitDirty) writeTokens();
+    unitDirty = busy;
   }
   let unitDirty = true;
   const gateUH = makeGate(13.4, 1.9), gateUB = makeGate(27.4, 1.9); gateUH.position.set(-3.6, 0, 1.9); gateUB.position.set(0, 0, -.9); unitG.add(gateUH, gateUB);
@@ -865,13 +867,18 @@ $$('.stepper').forEach(b => b.addEventListener('click', doStep));
 $('#b-next').addEventListener('click', () => (MOBILE ? scrollToSlide(cur + 1) : next()));
 $('#b-prev').addEventListener('click', () => (MOBILE ? scrollToSlide(cur - 1) : prev()));
 function scrollToSlide(i) {
+  if (scrollToSlide.cancel) scrollToSlide.cancel();
   i = clamp(i, 0, N - 1); const s = slides[i];
-  s.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
+  if (Math.abs(s.getBoundingClientRect().top) <= 3) return;
   /* leaving a plate hides its stepper, which pulls the layout above the target up; align again once the scroll has settled */
-  const realign = () => { if (Math.abs(s.getBoundingClientRect().top) > 3) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  clearTimeout(scrollToSlide.t);
-  if ('onscrollend' in window) addEventListener('scrollend', () => setTimeout(realign, 0), { once: true });
-  else scrollToSlide.t = setTimeout(realign, 800);
+  let timer;
+  const cancel = () => { clearTimeout(timer); removeEventListener('scrollend', onEnd); scrollToSlide.cancel = null; };
+  const realign = () => { cancel(); if (cur === i && Math.abs(s.getBoundingClientRect().top) > 3) s.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); };
+  const onEnd = () => { clearTimeout(timer); timer = setTimeout(realign, 0); };
+  scrollToSlide.cancel = cancel;
+  if ('onscrollend' in window) addEventListener('scrollend', onEnd, { once: true });
+  timer = setTimeout(realign, 800);
+  s.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
 }
 addEventListener('keydown', e => {
   if ($('#src').classList.contains('open')) { if (e.key === 'Escape') closeSrc(); return; }
