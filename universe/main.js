@@ -64,6 +64,7 @@ if (renderer) {
 let dprCap = tier === 'mobile-low' ? 1 : mobile ? 1.25 : 1.5, pixelScale = 1, shadowEvery = 4;   // pixelScale is the quality ladder's second rung
 window.__booting = true;                           // tells the watchdog in index.html the module graph did start
 document.getElementById('plain').hidden = true; document.getElementById('veil').classList.remove('dead');   // a slow CDN can land after the 15 s backstop
+document.querySelector('.skip').setAttribute('href', '#worlds');
 const camera = new THREE.PerspectiveCamera(32, innerWidth/innerHeight, 0.1, 1000);
 const scene = new THREE.Scene();
 scene.add(camera);
@@ -283,7 +284,7 @@ function restore(){
   if (t == null) return false;
   if (mode === 'gl') goT(t, true);           // cold seek: immediate, no Lenis smoothing, no intro
   else stillIdx = nearestNav(t);
-  if (!reduced) { coverInk(); restoredFromWorld = true; }   // the ink that closed over the hall now draws back
+  if (!reduced && mode === 'gl') { coverInk(); restoredFromWorld = true; }   // the ink that closed over the hall now draws back
   return true;
 }
 
@@ -486,11 +487,11 @@ function applyLook(s, sc){
   $('#shade').style.opacity = s.vig;
 }
 /* The paper cyclorama of the first beat is the one light surface behind the header. The same
-   amount drives --paper, which deepens the wordmark's dark pill while paper is behind it. */
+   amount drives --paper-amount, which deepens the wordmark's dark pill while paper is behind it. */
 let lastPaper = -1;
 function paintBackdrop(v){
   hall.setBackdrop(v);
-  if (Math.abs(v - lastPaper) > 0.01) { lastPaper = v; document.documentElement.style.setProperty('--paper', v.toFixed(2)); }
+  if (Math.abs(v - lastPaper) > 0.01) { lastPaper = v; document.documentElement.style.setProperty('--paper-amount', v.toFixed(2)); }
 }
 function activeStop(sc){
   const m = 0.006;
