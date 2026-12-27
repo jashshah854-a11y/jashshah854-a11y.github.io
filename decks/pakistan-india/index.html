@@ -622,8 +622,14 @@ addEventListener('hashchange', () => { const i = hashSlide(); if (i !== S.slide)
 /* ---------------------------------------------------------------- fit */
 function fit(){
   if (mob){ stage.style.transform = ''; return; }
-  const s = Math.min(innerWidth / SW, innerHeight / SH);
-  stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  const { s, dy } = stageFit();
+  stage.style.transform = 'translate(-50%,-50%) translateY(' + dy.toFixed(1) + 'px) scale(' + s + ')';
+}
+/* Slide titles start 34 px down the stage. Keep them below the fixed hall and Contact pills, which end 54 px down the window. */
+function stageFit(){
+  let s = Math.min(innerWidth / SW, innerHeight / SH), need = 0;
+  for (let i = 0; i < 3; i++){ need = Math.max(0, 62 - 34 * s); s = Math.min(innerWidth / SW, (innerHeight - need) / SH); }
+  return { s, dy: Math.max(0, need - (innerHeight - SH * s) / 2) };
 }
 let scaleF = 1;
 
@@ -983,7 +989,7 @@ function resize(){
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
   let cw, ch;
   if (mob){ cw = viz.clientWidth || 390; ch = viz.clientHeight || 340; scaleF = 1; }
-  else { const s = Math.min(innerWidth / SW, innerHeight / SH); cw = SW; ch = SH; scaleF = s; }
+  else { const { s } = stageFit(); cw = SW; ch = SH; scaleF = s; }
   const k = mob ? dpr : dpr * scaleF;
   R.rend.setPixelRatio(1); R.rend.setSize(Math.round(cw * k), Math.round(ch * k), false);
   R.W = cw; R.H = ch; R.k = k; R.buf.w = Math.round(cw * k); R.buf.h = Math.round(ch * k);
