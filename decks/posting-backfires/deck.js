@@ -275,6 +275,7 @@ function go(i, opt = {}) {
   }
   placeVis();
   if (rig) rig.setActive(i > 0);
+  soundTick();
   if (i > 0) { ensureRig().then(() => { apply(was < 1 || reduced); syncSize(); }); apply(false); }
   else { paintCounter(); }
   if (!opt.silent) {

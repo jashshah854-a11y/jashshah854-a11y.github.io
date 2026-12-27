@@ -868,9 +868,14 @@ diffuseColor.a *= max(cov.x, cov.y);`);
       : 'Some of the meshes are tightened. The pour is partly sorted.';
     $('#gl').setAttribute('aria-label', text);
   }
+  let pendingRun = null, focusTok = 0;
   function run(cfg, o = {}) {
-    if (cfg.keep) { applyCosmetics(cfg); dirty = 4; return; }
-    const token = ++run.n;
+    if (cfg.keep) {
+      if (pendingRun) { run({ ...pendingRun, ...cfg, keep: false }, o); return; }
+      applyCosmetics(cfg); dirty = 4; return;
+    }
+    const token = ++run.n, focusToken = ++focusTok;
+    pendingRun = cfg;
     cancel('seq'); cancel('pour');
     want.flake = null; want.lost = false;
     lbl.flake.classList.remove('on'); lbl.lost.classList.remove('on');
@@ -881,10 +886,11 @@ diffuseColor.a *= max(cov.x, cov.y);`);
     const sameMesh = cur.open.every((v, i) => v === cfg.open[i]);
     const begin = () => {
       if (token !== run.n) return;
+      pendingRun = null;
       applyCosmetics(cfg);
       want.flake = cfg.flake || null; want.lost = !!cfg.lost;
       cam.focusTarget = cfg.focus || 0;
-      tweens.add(cam.focus, 0, 0.9, (v) => { cam.focus = v; dirty = 2; }, easeInOut, () => {
+      tweens.add(cam.focus, 0, 0.9, (v) => { if (focusToken !== focusTok) return; cam.focus = v; dirty = 2; }, easeInOut, () => {
         if (token !== run.n) return;
         cam.fEl = cfg.fEl || 0.62; cam.fAz = cfg.fAz || 0; cam.fD = phone ? 0 : (cfg.fD || 0);
       });
@@ -964,7 +970,8 @@ diffuseColor.a *= max(cov.x, cov.y);`);
         if (pour.done) loadFrac = 0;
         if (awake || !pour.done) busy = true;
         if (!wasSettled && pour.settledFor > 0 && cam.focusTarget) {
-          later(0.5, () => tweens.add(cam.focus, 1, 2.2, (v) => { cam.focus = v; dirty = 2; }), 'pour');
+          const token = focusTok;
+          later(0.5, () => tweens.add(cam.focus, 1, 2.2, (v) => { if (token !== focusTok) return; cam.focus = v; dirty = 2; }), 'pour');
         }
         if (!wasSettled && pour.settledFor > 0 && cam.shotAfter) {
           const sh = cam.shotAfter; later(1.1, () => moveShot(sh, 2.6), 'pour');
