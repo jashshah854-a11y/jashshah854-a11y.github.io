@@ -65,10 +65,15 @@ const gain = () => M.loopGain(cond());
 const gain2 = () => M.loopGain(cond({ idRelevant: false }));
 
 // ------------------------------------------------------------------ scaling and the phone reader
+const TITLE_TOP = 44;
 function fit() {
   if (phoneMQ.matches) { scale = 1; stage.style.removeProperty('--s'); return; }
+  // Slide titles start TITLE_TOP px down the stage. Keep them below the fixed hall and Contact pills, which end 54 px down the window.
+  let need = 0;
   scale = Math.min(innerWidth / 1440, innerHeight / 810);
+  for (let i = 0; i < 3; i++) { need = Math.max(0, 62 - TITLE_TOP * scale); scale = Math.min(innerWidth / 1440, (innerHeight - need) / 810); }
   stage.style.setProperty('--s', scale.toFixed(4));
+  stage.style.setProperty('--dy', Math.max(0, need - (innerHeight - 810 * scale) / 2).toFixed(1) + 'px');
 }
 function syncSize() {
   if (!rig) return;
